@@ -340,6 +340,13 @@ header.top .seg button { padding: 0 13px; }
   header.top .titlerow { height: auto; }
   .controls .ctl { max-width: none; }
 }
+/* one-line legend, scale bar outside */
+.legend { display: flex; align-items: center; gap: 8px 16px; flex-wrap: nowrap; max-width: calc(100% - 180px); }
+.legend .bands { flex-wrap: nowrap; gap: 4px 12px; white-space: nowrap; }
+.legend .ttl { white-space: nowrap; }
+.mapscale { position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); bottom: 18px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px; }
+@media (max-width: 1100px) { .legend { flex-wrap: wrap; } .legend .bands { flex-wrap: wrap; } }
+.legend { flex-wrap: wrap; max-width: calc(100% - 170px); }
 </style>
 </head>
 <body>
@@ -384,6 +391,7 @@ header.top .seg button { padding: 0 13px; }
       <button id="zFit" type="button" aria-label="Show whole network" title="Show whole network">⤢</button>
     </div>
     <div class="legend" id="legend"></div>
+    <div class="scalebar mapscale" id="scalebar"><i></i><span></span></div>
     <div class="linekey" id="lineKey" aria-label="Rail lines"></div>
     <div class="chart" id="chart" hidden>
       <div class="chartbar">
@@ -653,7 +661,7 @@ new ResizeObserver(() => resize()).observe(svg);
 
 function updateScalebar(s) {
   const sb = $("#scalebar"); if (!sb) return;
-  const kmPerPx = UNIT_KM / s; const target = kmPerPx * 90;
+  const kmPerPx = UNIT_KM / s; const target = kmPerPx * 70;
   const nice = [0.25, 0.5, 1, 2, 5, 10].find(v => v >= target * 0.6) || 10;
   sb.querySelector("i").style.width = (nice / kmPerPx) + "px";
   sb.querySelector("span").textContent = nice < 1 ? `${nice * 1000} m` : `${nice} km`;
@@ -689,12 +697,12 @@ function renderLegend() {
     html = `<div class="ttl">Minutes to ${esc(BYID[state.dest].name)}</div><div class="bands">` +
       TBANDS.map(b => `<span class="band"><span class="sw" style="background:var(${b[1]})"></span>${b[2]}</span>`).join("") + `</div>`;
   } else {
-    const key = state.colorBy, sc = SCALES[key], fm = key === "psf" ? psfFmt : money;
-    html = `<div class="ttl">${TSHORT[ptype]} ${key === "rent" ? "rent" : "rent per sq ft"}, median</div><div class="bands">` +
+    const key = state.colorBy, sc = SCALES[key], fm = key === "psf" ? (v => v.toFixed(2)) : (v => (v / 1000).toFixed(1) + "k");
+    html = `<div class="ttl">${TSHORT[ptype]} ${key === "rent" ? "rent, S$" : "S$ per sq ft"}, median</div><div class="bands">` +
       TOKS.map((t, i) => `<span class="band"><span class="sw" style="background:var(${t})"></span>${i === 0 ? "< " + fm(sc.cuts[0]) : i === 4 ? "≥ " + fm(sc.cuts[3]) : fm(sc.cuts[i - 1]) + "–" + fm(sc.cuts[i])}</span>`).join("") +
       `<span class="band"><span class="sw" style="background:var(--tna)"></span>no data</span></div>`;
   }
-  $("#legend").innerHTML = html + `<div class="scalebar" id="scalebar"><i></i><span></span></div>`;
+  $("#legend").innerHTML = html;
   updateScalebar(pxPerUnit());
 }
 
@@ -817,9 +825,6 @@ function stationView(id) {
     <section class="box"><p class="eyebrow">Rent within 800 m</p>${rentHTML(s)}</section>
     ${s.id === state.dest ? "" : `<section class="box"><p class="eyebrow">Route</p>${routeHTML(s)}</section>`}
     ${walkAltHTML(s)}
-    <section class="box"><p class="eyebrow">Your notes <span class="savestate" id="saveState"></span></p>
-      <textarea id="note" aria-label="Notes" placeholder="Notes stay in this browser only">${esc(state.notes[id] || "")}</textarea>
-    </section>
     ${footHTML()}`;
   p.querySelectorAll(".rr button[data-t]").forEach(b => b.onclick = () => { pt.value = b.dataset.t; pt.onchange(); });
   p.querySelectorAll(".walkalt button[data-id]").forEach(b => b.onclick = () => select(b.dataset.id, true));
@@ -828,14 +833,6 @@ function stationView(id) {
   $("#star").onclick = () => {
     state.short.has(id) ? state.short.delete(id) : state.short.add(id);
     store.set("shortlist", [...state.short]); paint(); stationView(id);
-  };
-  const ta = $("#note"); let tmr;
-  ta.oninput = () => {
-    clearTimeout(tmr);
-    tmr = setTimeout(() => {
-      if (ta.value.trim()) state.notes[id] = ta.value; else delete state.notes[id];
-      store.set("notes", state.notes); $("#saveState").textContent = "Saved";
-    }, 600);
   };
 }
 function footHTML() {
@@ -879,7 +876,7 @@ function setView(v) {
   view = v; store.set("view", v);
   $("#vMap").setAttribute("aria-pressed", v === "map"); $("#vChart").setAttribute("aria-pressed", v === "chart");
   $("#chart").hidden = v !== "chart";
-  ["#map", ".zoom", "#legend", "#lineKey"].forEach(sel => { $(sel).style.visibility = v === "chart" ? "hidden" : ""; });
+  ["#map", ".zoom", "#legend", "#lineKey", "#scalebar"].forEach(sel => { $(sel).style.visibility = v === "chart" ? "hidden" : ""; });
   drawChart();
 }
 $("#vMap").onclick = () => setView("map"); $("#vChart").onclick = () => setView("chart");
