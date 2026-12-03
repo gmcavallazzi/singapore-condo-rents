@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Singapore MRT commute &amp; rent map</title>
+<meta name="description" content="Journey times by MRT and LRT to any Singapore station, with 1-bedroom condo rents near each station.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body { margin: 0; }
+[hidden] { display: none !important; }
+/* Layout: one-screen tool. Geographic MRT map fills the left, a station panel docks right (stacks below on phones). */
+:root {
+  --bg: #EDF1F0;
+  --map: #E3E9E7;
+  --grid: #D3DCDA;
+  --surface: #F9FBFA;
+  --ink: #13201E;
+  --muted: #586966;
+  --rule: #D2DBD9;
+  --accent: #D9650A;
+  --accent-soft: #FBE7D6;
+  --halo: #E3E9E7;
+  --t1: #0E6F68; --t2: #2E9C8C; --t3: #D9A520; --t4: #DD6B45; --t5: #8E2D5A; --t6: #3F2A4F; --tna: #A9B5B2;
+  --k-night: #C2185B; --k-biz: #2F5FD0; --k-mixed: #D99A0B; --k-res: #2E8B57; --k-few: #8A8F8D;
+  --display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0E1514; --map: #111A19; --grid: #1C2725; --surface: #141D1C; --ink: #E2EBE9; --muted: #92A4A0;
+  --rule: #263432; --accent: #FF9A45; --accent-soft: #3A2414; --halo: #111A19;
+  --t1: #3FC1B3; --t2: #6FB59A; --t3: #E8BD3E; --t4: #F0805A; --t5: #D0659A; --t6: #A58BD6; --tna: #4A5856;
+  --k-night: #FF5C9A; --k-biz: #7BA2FF; --k-mixed: #F2C14E; --k-res: #5CCB8A; --k-few: #7D8784;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0E1514; --map: #111A19; --grid: #1C2725; --surface: #141D1C; --ink: #E2EBE9; --muted: #92A4A0;
+  --rule: #263432; --accent: #FF9A45; --accent-soft: #3A2414; --halo: #111A19;
+  --t1: #3FC1B3; --t2: #6FB59A; --t3: #E8BD3E; --t4: #F0805A; --t5: #D0659A; --t6: #A58BD6; --tna: #4A5856;
+  --k-night: #FF5C9A; --k-biz: #7BA2FF; --k-mixed: #F2C14E; --k-res: #5CCB8A; --k-few: #7D8784;
+  color-scheme: dark }
+
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; }
+* { box-sizing: border-box; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto minmax(0, 1fr); }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px;
+  padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--rule); background: var(--surface); }
+.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.brand h1 { margin: 0; font-family: var(--display); font-stretch: 118%; font-weight: 800; font-size: 20px; letter-spacing: -0.01em; text-wrap: balance; }
+.brand h1 .dest { color: var(--accent); }
+.brand .sub { color: var(--muted); font-size: 13px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-left: auto; }
+.ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.ctl select { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; color: var(--ink); }
+.ctl input[type=range] { width: 120px; accent-color: var(--accent); }
+.ctl output { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; min-width: 4.5em; }
+
+.mapwrap { position: relative; background: var(--map); min-height: 0; overflow: hidden; touch-action: none; }
+#map { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; -webkit-user-select: none; }
+#map.dragging { cursor: grabbing; }
+.gridline { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; fill: none; }
+.track { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .5; }
+.stn { cursor: pointer; }
+.stn .dot { stroke: var(--halo); vector-effect: non-scaling-stroke; }
+.stn.dim { opacity: .18; }
+.stn.sel .dot { stroke: var(--ink); stroke-width: 2.5; }
+.stn .hit { fill: transparent; }
+.lbl text { font-family: var(--display); font-stretch: 105%; font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: var(--halo); stroke-linejoin: round; pointer-events: none; }
+.lbl text.target { fill: var(--accent); font-weight: 800; }
+.target-ring { fill: none; stroke: var(--accent); vector-effect: non-scaling-stroke; stroke-width: 2.5; pointer-events: none; }
+
+.legend { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; font-size: 12px; max-width: calc(100% - 24px); }
+.legend .ttl { font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.legend .bands { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.legend .band { display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.scalebar { display: flex; align-items: center; gap: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.scalebar i { display: block; height: 4px; border: 1.5px solid var(--muted); border-top: 0; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 5px 12px; cursor: pointer; color: var(--muted); font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.chart { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--map); padding: 12px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px)); gap: 6px; }
+.chart[hidden] { display: none !important; }
+.chartbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.chartbar input[type=number] { width: 6.5em; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 3px 8px; font-variant-numeric: tabular-nums; }
+.chartbar .chip { display: inline-flex; align-items: center; gap: 5px; background: var(--surface); }
+.chartbar .chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.chartbar .chip[aria-pressed="true"] { background: var(--surface); color: var(--ink); border-color: var(--rule); }
+#chartSvg { flex: 1; min-height: 0; width: 100%; display: block; }
+.chartnote { margin: 0; font-size: 12px; color: var(--muted); }
+.cg-grid { stroke: var(--grid); stroke-width: 1; }
+.cg-axis { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cg-title { fill: var(--muted); font-size: 12px; font-weight: 600; }
+.cg-budget { fill: var(--accent-soft); }
+.cg-budgetline { stroke: var(--accent); stroke-dasharray: 4 4; stroke-width: 1.2; }
+.cg-front { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 2 3; opacity: .7; }
+.cg-dot { cursor: pointer; }
+.cg-dot circle.d { stroke: var(--map); stroke-width: 1.5; }
+.cg-dot.front circle.d { stroke: var(--ink); stroke-width: 1.8; }
+.cg-dot.sel circle.d { stroke: var(--accent); stroke-width: 3; }
+.cg-dot line { stroke-width: 2; opacity: .28; }
+.cg-dot:hover line { opacity: .7; }
+.cg-lbl { font-family: var(--display); font-weight: 600; font-size: 11.5px; fill: var(--ink); paint-order: stroke; stroke: var(--map); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.spark { display: block; margin: 4px 0 0 auto; overflow: visible; }
+.spark path { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+.spark circle { fill: var(--ink); }
+.spark text { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.trendv { font-family: var(--display); font-stretch: 110%; font-weight: 700; font-size: 15px; }
+.zoom { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); top: 12px; display: grid; gap: 4px; }
+.zoom button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--rule); background: var(--surface); font-size: 17px; font-weight: 600; cursor: pointer; display: grid; place-items: center; }
+.zoom button:hover { border-color: var(--muted); }
+
+aside { border-left: 1px solid var(--rule); background: var(--surface); min-height: 0; overflow-y: auto; }
+.pad { padding: 16px max(16px, env(safe-area-inset-right, 0px)) 24px 20px; display: grid; gap: 16px; }
+.eyebrow { font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.search { width: 100%; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); padding: 8px 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--rule); background: transparent; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.list { list-style: none; margin: 0; padding: 0; display: grid; }
+.list li button { width: 100%; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 4px; background: none; border: 0; border-bottom: 1px solid var(--rule); text-align: left; cursor: pointer; }
+.list li button:hover { background: var(--bg); }
+.list .nm { min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.list .nm b { font-weight: 500; }
+.list .star { color: var(--accent); font-size: 12px; }
+.list .mins { font-variant-numeric: tabular-nums; font-weight: 600; font-family: var(--display); font-stretch: 110%; }
+.list .mins small { font-weight: 500; color: var(--muted); font-family: var(--body); }
+.codes { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.code { font-family: var(--display); font-stretch: 112%; font-weight: 700; font-size: 10.5px; line-height: 1; padding: 3px 5px; border-radius: 4px; color: #fff; letter-spacing: .02em; }
+.code.lrt { color: #fff; }
+.empty { color: var(--muted); padding: 12px 0; }
+
+.back { justify-self: start; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; font-size: 13px; }
+.back:hover { color: var(--ink); }
+.stitle { display: grid; gap: 6px; }
+.stitle h2 { margin: 0; font-family: var(--display); font-stretch: 120%; font-weight: 800; font-size: 28px; line-height: 1.05; letter-spacing: -0.015em; text-wrap: balance; }
+.headline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.headline .big { font-family: var(--display); font-stretch: 125%; font-weight: 800; font-size: 52px; line-height: 1; font-variant-numeric: tabular-nums; }
+.headline .unit { font-size: 15px; color: var(--muted); }
+.headline .meta { width: 100%; color: var(--muted); font-size: 13px; }
+.bandpill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 8px 2px 6px; border-radius: 999px; border: 1px solid var(--rule); }
+
+.route { list-style: none; margin: 0; padding: 0; display: grid; }
+.route li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; position: relative; padding-bottom: 12px; }
+.route .rail { position: relative; align-self: stretch; display: flex; justify-content: center; }
+.route .rail::before { content: ""; position: absolute; top: 14px; bottom: -2px; width: 4px; border-radius: 2px; background: var(--c, var(--rule)); }
+.route li.walk .rail::before { background: none; border-left: 3px dotted var(--muted); width: 0; }
+.route li:last-child .rail::before { display: none; }
+.route .node { position: relative; z-index: 1; width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--surface); border: 3px solid var(--c, var(--muted)); }
+.route li.end .node { background: var(--accent); border-color: var(--accent); }
+.route .what { min-width: 0; }
+.route .what b { font-weight: 600; }
+.route .what span { display: block; color: var(--muted); font-size: 12.5px; }
+.route .t { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; white-space: nowrap; padding-top: 1px; }
+
+.box { border-top: 1px solid var(--rule); padding-top: 14px; display: grid; gap: 10px; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--rule); background: var(--bg); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 500; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+textarea { width: 100%; min-height: 72px; resize: vertical; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); padding: 8px 10px; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+.props { margin: 0; display: grid; grid-template-columns: minmax(7em, 0.8fr) minmax(0, 1.2fr); gap: 12px 14px; }
+.range, .trendv, .catv { white-space: nowrap; }
+.walkalt { list-style: none; margin: 0; padding: 0; display: grid; }
+.walkalt button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 6.5em; align-items: center; gap: 10px; padding: 7px 2px; background: none; border: 0; border-bottom: 1px solid var(--rule); text-align: left; cursor: pointer; }
+.walkalt button:hover { background: var(--bg); }
+.walkalt .wn { min-width: 0; }
+.walkalt .wn span { display: block; color: var(--muted); font-size: 12.5px; }
+.walkalt .wt { font-variant-numeric: tabular-nums; font-weight: 600; font-family: var(--display); font-stretch: 110%; }
+.wtag { justify-self: end; font-size: 11.5px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--rule); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wtag.good { border-color: var(--t1); color: var(--t1); font-weight: 600; }
+.props dt { color: var(--muted); min-width: 0; }
+.props dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.props dt small, .props dd small { display: block; }
+.pmeta { color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.pmeta a { color: var(--muted); }
+.props dd.na { color: var(--muted); font-weight: 400; }
+.catv { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.props dd small.pmeta { max-width: 22em; margin-left: auto; text-wrap: pretty; }
+.range { font-family: var(--display); font-stretch: 110%; font-weight: 700; font-size: 15px; }
+.list .extra { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+details summary { cursor: pointer; font-weight: 500; }
+details p, details ul { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+details ul { padding-left: 18px; display: grid; gap: 4px; }
+.savestate { font-size: 12px; color: var(--muted); }
+
+@media (max-width: 820px) {
+  html, body { height: auto; }
+  .app { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 58vh auto; }
+  aside { border-left: 0; border-top: 1px solid var(--rule); overflow: visible; }
+  .pad { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .controls { margin-left: 0; }
+  .legend { font-size: 11px; }
+  .brand .sub { display: none; }
+  .app { grid-template-rows: auto 62vh auto; }
+}
+@media (prefers-reduced-motion: no-preference) { .stn .dot { transition: fill .2s; } }
+.more { width: 100%; margin-top: 4px; border: 1px solid var(--rule); background: var(--bg); border-radius: 8px; padding: 8px 12px; cursor: pointer; color: var(--ink); font-weight: 500; }
+.more:hover { border-color: var(--muted); }
+.foot { color: var(--muted); font-size: 12px; margin: 0; border-top: 1px solid var(--rule); padding-top: 12px; }
+.foot a { color: var(--muted); }
+.list .mins small { margin-left: 1px; }
+.headline .big { font-size: 34px; }
+.headline .unit { font-size: 14px; }
+.rrows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rr button { width: 100%; display: grid; grid-template-columns: 4.2em minmax(0, 1fr) 6.2em; align-items: center; gap: 10px; padding: 5px 4px; background: none; border: 0; border-radius: 6px; cursor: pointer; text-align: left; }
+.rr button:hover { background: var(--bg); }
+.rr.on button { background: var(--accent-soft); }
+.rt { font-size: 12.5px; color: var(--muted); }
+.rr.on .rt { color: var(--ink); font-weight: 600; }
+.rbar { position: relative; height: 8px; border-radius: 4px; background: var(--grid); }
+.rbar.na { background: repeating-linear-gradient(90deg, var(--grid) 0 4px, transparent 4px 8px); }
+.rbar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--t2); opacity: .75; }
+.rbar i.over { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rr.on .rbar i { background: var(--accent); opacity: .55; }
+.rbar b { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); }
+.rv { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13.5px; line-height: 1.15; white-space: nowrap; }
+.rv small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.rv.na { font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.rscale { display: grid; grid-template-columns: 1fr 1fr 1fr; margin: 0 calc(6.2em + 14px) 0 calc(4.2em + 14px); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rscale span:nth-child(2) { text-align: center; } .rscale span:nth-child(3) { text-align: right; }
+.homebtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); background: var(--bg); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 600; font-size: 14px; color: var(--ink); }
+.homebtn:hover { border-color: var(--muted); }
+.rhead { margin: 4px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.rr button { grid-template-columns: 4.2em minmax(0, 1fr) 8.6em; }
+.rscale { margin: 0 calc(8.6em + 14px) 6px calc(4.2em + 14px); }
+.rt small { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); }
+.rr button { grid-template-columns: 4.8em minmax(0, 1fr) 7.6em; }
+.rscale { margin: 0 calc(7.6em + 14px) 6px calc(4.8em + 14px); }
+.matches { flex: none; border-top: 1px solid var(--rule); padding-top: 6px; }
+.matches summary { font-size: 13px; color: var(--muted); padding: 4px 0; }
+.matches summary b { color: var(--ink); }
+.matches[open] #matches { max-height: 30vh; overflow-y: auto; padding-top: 4px; }
+.cg-excl { fill: var(--grid); opacity: .7; }
+.cg-limline { stroke: var(--muted); stroke-dasharray: 4 4; stroke-width: 1.2; }
+.cg-dot.out { opacity: .28; }
+.mhead { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.mhead b { color: var(--ink); }
+.mlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.mlist button { width: 100%; text-align: left; border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.mlist button:hover { border-color: var(--accent); }
+.mlist b { display: block; font-weight: 600; font-size: 13.5px; }
+.mlist span { display: block; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chartbar input[type=range] { width: 110px; accent-color: var(--accent); }
+.foot + .foot { border-top: 0; padding-top: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button type="button" class="homebtn" id="goHome" title="Back to all stations" aria-label="Back to all stations">⌂ <span>Home</span></button>
+    <div class="brand">
+      <h1>Commute to <span class="dest" id="destName">one-north</span></h1>
+      <span class="sub" id="destSub">CC23</span>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" id="vMap" aria-pressed="true">Map</button>
+        <button type="button" id="vChart" aria-pressed="false">Commute vs rent</button>
+      </div>
+      <label class="ctl" for="dest">Destination
+        <select id="dest"></select>
+      </label>
+      <label class="ctl" for="ptype">Flat
+        <select id="ptype"></select>
+      </label>
+      <label class="ctl" for="colorBy">Colour by
+        <select id="colorBy">
+          <option value="time">Journey time</option>
+          <option value="rent">Rent</option>
+          <option value="psf">Rent per sq ft</option>
+        </select>
+      </label>
+      <label class="ctl" for="maxMin">Within
+        <input id="maxMin" type="range" min="10" max="60" step="5" value="60">
+        <output id="maxOut" for="maxMin">any time</output>
+      </label>
+    </div>
+  </header>
+
+  <div class="mapwrap" id="mapwrap">
+    <svg id="map" role="img" aria-label="Map of Singapore MRT and LRT stations coloured by travel time to the chosen destination" preserveAspectRatio="xMidYMid meet">
+      <g id="gGrid"></g><g id="gTracks"></g><g id="gStations"></g><g id="gLabels" class="lbl"></g>
+    </svg>
+    <div class="zoom">
+      <button id="zIn" type="button" aria-label="Zoom in">+</button>
+      <button id="zOut" type="button" aria-label="Zoom out">−</button>
+      <button id="zFit" type="button" aria-label="Show whole network" title="Show whole network">⤢</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="chart" id="chart" hidden>
+      <div class="chartbar">
+        <label class="ctl" for="yKey">Show
+          <select id="yKey"><option value="rent">Rent</option><option value="psf">Rent per sq ft</option></select>
+        </label>
+        <label class="ctl" for="budget">Budget S$
+          <input id="budget" type="number" min="1000" max="20000" step="100" value="3500" inputmode="numeric">
+        </label>
+        <label class="ctl" for="maxMin2">Max commute
+          <input id="maxMin2" type="range" min="10" max="60" step="5" value="60">
+          <output id="maxOut2" for="maxMin2">any time</output>
+        </label>
+      </div>
+      <svg id="chartSvg" role="img" aria-label="Scatter chart of journey time against median rent for each station"></svg>
+      <p class="chartnote" id="chartNote"></p>
+      <details class="matches" id="matchWrap"><summary id="matchSum"></summary><div id="matches"></div></details>
+    </div>
+  </div>
+
+  <aside id="panel" aria-live="polite"><div class="pad" id="panelInner"></div></aside>
+</div>
+
+<script>
+const DATA = {"lines":{"NS":{"name":"North South Line","color":"#D42E12","wait":1.5,"kind":"mrt"},"EW":{"name":"East West Line","color":"#009645","wait":1.5,"kind":"mrt"},"CG":{"name":"East West Line (Changi Airport branch)","color":"#009645","wait":3.0,"kind":"mrt"},"NE":{"name":"North East Line","color":"#9900AA","wait":1.5,"kind":"mrt"},"CC":{"name":"Circle Line","color":"#FA9E0D","wait":1.5,"kind":"mrt"},"CCB":{"name":"Circle Line (Dhoby Ghaut branch)","color":"#FA9E0D","wait":2.5,"kind":"mrt"},"DT":{"name":"Downtown Line","color":"#005EC4","wait":1.5,"kind":"mrt"},"TE":{"name":"Thomson-East Coast Line","color":"#9D5B25","wait":2.0,"kind":"mrt"},"BP":{"name":"Bukit Panjang LRT","color":"#748477","wait":2.5,"kind":"lrt"},"SKE":{"name":"Sengkang LRT (East Loop)","color":"#748477","wait":2.5,"kind":"lrt"},"SKW":{"name":"Sengkang LRT (West Loop)","color":"#748477","wait":2.5,"kind":"lrt"},"PGE":{"name":"Punggol LRT (East Loop)","color":"#748477","wait":2.5,"kind":"lrt"},"PGW":{"name":"Punggol LRT (West Loop)","color":"#748477","wait":2.5,"kind":"lrt"}},"stations":[{"id":"CC23","name":"one-north","codes":["CC23"],"lines":["CC"],"lon":103.78724,"lat":1.29961},{"id":"CC24","name":"Kent Ridge","codes":["CC24"],"lines":["CC"],"lon":103.78441,"lat":1.2933},{"id":"EW21","name":"Buona Vista","codes":["EW21","CC22"],"lines":["EW","CC"],"lon":103.79071,"lat":1.30726},{"id":"CC21","name":"Holland Village","codes":["CC21"],"lines":["CC"],"lon":103.79574,"lat":1.31212},{"id":"CC25","name":"Haw Par Villa","codes":["CC25"],"lines":["CC"],"lon":103.78177,"lat":1.28265},{"id":"CC20","name":"Farrer Road","codes":["CC20"],"lines":["CC"],"lon":103.80778,"lat":1.31763},{"id":"CC26","name":"Pasir Panjang","codes":["CC26"],"lines":["CC"],"lon":103.79161,"lat":1.27618},{"id":"CC19","name":"Botanic Gardens","codes":["CC19","DT9"],"lines":["CC","DT"],"lon":103.81575,"lat":1.32256},{"id":"CC27","name":"Labrador Park","codes":["CC27"],"lines":["CC"],"lon":103.80278,"lat":1.27233},{"id":"EW20","name":"Commonwealth","codes":["EW20"],"lines":["EW"],"lon":103.79831,"lat":1.30244},{"id":"EW22","name":"Dover","codes":["EW22"],"lines":["EW"],"lon":103.77863,"lat":1.31142},{"id":"CC28","name":"Telok Blangah","codes":["CC28"],"lines":["CC"],"lon":103.80986,"lat":1.27059},{"id":"EW19","name":"Queenstown","codes":["EW19"],"lines":["EW"],"lon":103.80605,"lat":1.29455},{"id":"EW23","name":"Clementi","codes":["EW23"],"lines":["EW"],"lon":103.76523,"lat":1.3151},{"id":"CC17","name":"Caldecott","codes":["CC17","TE9"],"lines":["CC","TE"],"lon":103.83999,"lat":1.33768},{"id":"NE1","name":"HarbourFront","codes":["NE1","CC29"],"lines":["NE","CC"],"lon":103.8224,"lat":1.26539},{"id":"EW18","name":"Redhill","codes":["EW18"],"lines":["EW"],"lon":103.81676,"lat":1.28965},{"id":"CC16","name":"Marymount","codes":["CC16"],"lines":["CC"],"lon":103.83924,"lat":1.34861},{"id":"CC30","name":"Keppel","codes":["CC30"],"lines":["CC"],"lon":103.83069,"lat":1.27043},{"id":"DT8","name":"Tan Kah Kee","codes":["DT8"],"lines":["DT"],"lon":103.80775,"lat":1.3257},{"id":"EW17","name":"Tiong Bahru","codes":["EW17"],"lines":["EW"],"lon":103.82764,"lat":1.28609},{"id":"DT10","name":"Stevens","codes":["DT10","TE11"],"lines":["DT","TE"],"lon":103.82546,"lat":1.32019},{"id":"NS1","name":"Jurong East","codes":["NS1","EW24"],"lines":["NS","EW"],"lon":103.7423,"lat":1.33312},{"id":"CC31","name":"Cantonment","codes":["CC31"],"lines":["CC"],"lon":103.83703,"lat":1.27311},{"id":"NS17","name":"Bishan","codes":["NS17","CC15"],"lines":["NS","CC"],"lon":103.84826,"lat":1.35146},{"id":"DT7","name":"Sixth Avenue","codes":["DT7"],"lines":["DT"],"lon":103.79722,"lat":1.33059},{"id":"EW16","name":"Outram Park","codes":["EW16","NE3","TE17"],"lines":["EW","NE","TE"],"lon":103.84024,"lat":1.28069},{"id":"EW25","name":"Chinese Garden","codes":["EW25"],"lines":["EW"],"lon":103.73259,"lat":1.34247},{"id":"NS21","name":"Newton","codes":["NS21","DT11"],"lines":["NS","DT"],"lon":103.83886,"lat":1.31296},{"id":"CC32","name":"Prince Edward Road","codes":["CC32"],"lines":["CC"],"lon":103.84741,"lat":1.27332},{"id":"CC14","name":"Lorong Chuan","codes":["CC14"],"lines":["CC"],"lon":103.86339,"lat":1.35149},{"id":"EW15","name":"Tanjong Pagar","codes":["EW15"],"lines":["EW"],"lon":103.84588,"lat":1.27657},{"id":"DT6","name":"King Albert Park","codes":["DT6"],"lines":["DT"],"lon":103.78416,"lat":1.33566},{"id":"NS27","name":"Marina Bay","codes":["NS27","CC33","TE20"],"lines":["NS","CC","TE"],"lon":103.85475,"lat":1.27517},{"id":"EW26","name":"Lakeside","codes":["EW26"],"lines":["EW"],"lon":103.7208,"lat":1.3443},{"id":"NE7","name":"Little India","codes":["NE7","DT12"],"lines":["NE","DT"],"lon":103.8493,"lat":1.30657},{"id":"NS2","name":"Bukit Batok","codes":["NS2"],"lines":["NS"],"lon":103.74959,"lat":1.34906},{"id":"NE12","name":"Serangoon","codes":["NE12","CC13"],"lines":["NE","CC"],"lon":103.87377,"lat":1.34981},{"id":"TE8","name":"Upper Thomson","codes":["TE8"],"lines":["TE"],"lon":103.83282,"lat":1.35449},{"id":"NS26","name":"Raffles Place","codes":["NS26","EW14"],"lines":["NS","EW"],"lon":103.85147,"lat":1.28441},{"id":"CC34","name":"Bayfront","codes":["CC34","DT16"],"lines":["CC","DT"],"lon":103.85973,"lat":1.28253},{"id":"DT5","name":"Beauty World","codes":["DT5"],"lines":["DT"],"lon":103.77594,"lat":1.34166},{"id":"DT13","name":"Rochor","codes":["DT13"],"lines":["DT"],"lon":103.85263,"lat":1.30395},{"id":"NS3","name":"Bukit Gombak","codes":["NS3"],"lines":["NS"],"lon":103.75182,"lat":1.35889},{"id":"EW27","name":"Boon Lay","codes":["EW27"],"lines":["EW"],"lon":103.70578,"lat":1.33847},{"id":"TE12","name":"Napier","codes":["TE12"],"lines":["TE"],"lon":103.81901,"lat":1.30709},{"id":"CC12","name":"Bartley","codes":["CC12"],"lines":["CC"],"lon":103.88045,"lat":1.34244},{"id":"TE7","name":"Bright Hill","codes":["TE7"],"lines":["TE"],"lon":103.83284,"lat":1.36345},{"id":"NS25","name":"City Hall","codes":["NS25","EW13"],"lines":["NS","EW"],"lon":103.85183,"lat":1.29321},{"id":"EW12","name":"Bugis","codes":["EW12","DT14"],"lines":["EW","DT"],"lon":103.85609,"lat":1.30053},{"id":"NE4","name":"Chinatown","codes":["NE4","DT19"],"lines":["NE","DT"],"lon":103.844,"lat":1.28502},{"id":"NS18","name":"Braddell","codes":["NS18"],"lines":["NS"],"lon":103.84679,"lat":1.3406},{"id":"CC4","name":"Promenade","codes":["CC4","DT15"],"lines":["CC","CCB","DT"],"lon":103.86015,"lat":1.29385},{"id":"DT4","name":"Hume","codes":["DT4"],"lines":["DT"],"lon":103.76921,"lat":1.35434},{"id":"EW28","name":"Pioneer","codes":["EW28"],"lines":["EW"],"lon":103.69735,"lat":1.33757},{"id":"TE13","name":"Orchard Boulevard","codes":["TE13"],"lines":["TE"],"lon":103.82401,"lat":1.30241},{"id":"NS16","name":"Ang Mo Kio","codes":["NS16"],"lines":["NS"],"lon":103.84954,"lat":1.37005},{"id":"NE5","name":"Clarke Quay","codes":["NE5"],"lines":["NE"],"lon":103.84687,"lat":1.28898},{"id":"TE6","name":"Mayflower","codes":["TE6"],"lines":["TE"],"lon":103.83679,"lat":1.37215},{"id":"CC11","name":"Tai Seng","codes":["CC11"],"lines":["CC"],"lon":103.88815,"lat":1.33487},{"id":"NS20","name":"Novena","codes":["NS20"],"lines":["NS"],"lon":103.84349,"lat":1.32008},{"id":"NS22","name":"Orchard","codes":["NS22","TE14"],"lines":["NS","TE"],"lon":103.83198,"lat":1.30322},{"id":"CC5","name":"Nicoll Highway","codes":["CC5"],"lines":["CC"],"lon":103.8635,"lat":1.29967},{"id":"NS19","name":"Toa Payoh","codes":["NS19"],"lines":["NS"],"lon":103.84733,"lat":1.3323},{"id":"DT3","name":"Hillview","codes":["DT3"],"lines":["DT"],"lon":103.76707,"lat":1.36245},{"id":"DT17","name":"Downtown","codes":["DT17"],"lines":["DT"],"lon":103.85335,"lat":1.27919},{"id":"NS4","name":"Choa Chu Kang","codes":["NS4","BP1"],"lines":["NS","BP"],"lon":103.74453,"lat":1.38475},{"id":"NE8","name":"Farrer Park","codes":["NE8"],"lines":["NE"],"lon":103.85438,"lat":1.31271},{"id":"NS24","name":"Dhoby Ghaut","codes":["NS24","NE6","CC1"],"lines":["NS","NE","CCB"],"lon":103.84502,"lat":1.29879},{"id":"TE18","name":"Maxwell","codes":["TE18"],"lines":["TE"],"lon":103.84401,"lat":1.28069},{"id":"CC10","name":"MacPherson","codes":["CC10","DT26"],"lines":["CC","DT"],"lon":103.8901,"lat":1.32673},{"id":"EW11","name":"Lavender","codes":["EW11"],"lines":["EW"],"lon":103.86303,"lat":1.30744},{"id":"NS28","name":"Marina South Pier","codes":["NS28"],"lines":["NS"],"lon":103.86272,"lat":1.27175},{"id":"NS15","name":"Yio Chu Kang","codes":["NS15"],"lines":["NS"],"lon":103.84497,"lat":1.38178},{"id":"TE16","name":"Havelock","codes":["TE16"],"lines":["TE"],"lon":103.83371,"lat":1.28749},{"id":"NS23","name":"Somerset","codes":["NS23"],"lines":["NS"],"lon":103.8385,"lat":1.30033},{"id":"TE5","name":"Lentor","codes":["TE5"],"lines":["TE"],"lon":103.83663,"lat":1.38474},{"id":"DT18","name":"Telok Ayer","codes":["DT18"],"lines":["DT"],"lon":103.84874,"lat":1.28212},{"id":"DT2","name":"Cashew","codes":["DT2"],"lines":["DT"],"lon":103.76448,"lat":1.36966},{"id":"EW29","name":"Joo Koon","codes":["EW29"],"lines":["EW"],"lon":103.67829,"lat":1.32772},{"id":"CC6","name":"Stadium","codes":["CC6"],"lines":["CC"],"lon":103.87539,"lat":1.30295},{"id":"TE15","name":"Great World","codes":["TE15"],"lines":["TE"],"lon":103.83348,"lat":1.29462},{"id":"TE19","name":"Shenton Way","codes":["TE19"],"lines":["TE"],"lon":103.85055,"lat":1.27766},{"id":"NE11","name":"Woodleigh","codes":["NE11"],"lines":["NE"],"lon":103.87075,"lat":1.3392},{"id":"NE9","name":"Boon Keng","codes":["NE9"],"lines":["NE"],"lon":103.86152,"lat":1.31982},{"id":"CC3","name":"Esplanade","codes":["CC3"],"lines":["CCB"],"lon":103.85597,"lat":1.29326},{"id":"EW8","name":"Paya Lebar","codes":["EW8","CC9"],"lines":["EW","CC"],"lon":103.89232,"lat":1.31805},{"id":"NE13","name":"Kovan","codes":["NE13"],"lines":["NE"],"lon":103.88487,"lat":1.35998},{"id":"NS5","name":"Yew Tee","codes":["NS5"],"lines":["NS"],"lon":103.7474,"lat":1.39746},{"id":"EW10","name":"Kallang","codes":["EW10"],"lines":["EW"],"lon":103.87134,"lat":1.31145},{"id":"TE22","name":"Gardens by the Bay","codes":["TE22"],"lines":["TE"],"lon":103.86812,"lat":1.27945},{"id":"DT1","name":"Bukit Panjang","codes":["DT1","BP6"],"lines":["DT","BP"],"lon":103.76214,"lat":1.3783},{"id":"CC7","name":"Mountbatten","codes":["CC7"],"lines":["CC"],"lon":103.8825,"lat":1.30625},{"id":"DT20","name":"Fort Canning","codes":["DT20"],"lines":["DT"],"lon":103.84416,"lat":1.29239},{"id":"NE10","name":"Potong Pasir","codes":["NE10"],"lines":["NE"],"lon":103.86909,"lat":1.33125},{"id":"CC2","name":"Bras Basah","codes":["CC2"],"lines":["CCB"],"lon":103.85055,"lat":1.2969},{"id":"CC8","name":"Dakota","codes":["CC8"],"lines":["CC"],"lon":103.88832,"lat":1.30844},{"id":"TE4","name":"Springleaf","codes":["TE4"],"lines":["TE"],"lon":103.81793,"lat":1.39777},{"id":"EW30","name":"Gul Circle","codes":["EW30"],"lines":["EW"],"lon":103.66042,"lat":1.31942},{"id":"DT25","name":"Mattar","codes":["DT25"],"lines":["DT"],"lon":103.88296,"lat":1.32697},{"id":"EW9","name":"Aljunied","codes":["EW9"],"lines":["EW"],"lon":103.88267,"lat":1.31626},{"id":"NE14","name":"Hougang","codes":["NE14"],"lines":["NE"],"lon":103.89275,"lat":1.3719},{"id":"DT27","name":"Ubi","codes":["DT27"],"lines":["DT"],"lon":103.89938,"lat":1.32976},{"id":"DT21","name":"Bencoolen","codes":["DT21"],"lines":["DT"],"lon":103.85037,"lat":1.29886},{"id":"NS14","name":"Khatib","codes":["NS14"],"lines":["NS"],"lon":103.833,"lat":1.41732},{"id":"TE23","name":"Tanjong Rhu","codes":["TE23"],"lines":["TE"],"lon":103.87345,"lat":1.29726},{"id":"NE15","name":"Buangkok","codes":["NE15"],"lines":["NE"],"lon":103.89305,"lat":1.38306},{"id":"DT24","name":"Geylang Bahru","codes":["DT24"],"lines":["DT"],"lon":103.87198,"lat":1.32161},{"id":"DT28","name":"Kaki Bukit","codes":["DT28"],"lines":["DT"],"lon":103.90861,"lat":1.33502},{"id":"NS7","name":"Kranji","codes":["NS7"],"lines":["NS"],"lon":103.76199,"lat":1.42522},{"id":"BP2","name":"South View","codes":["BP2"],"lines":["BP"],"lon":103.74528,"lat":1.38026},{"id":"EW31","name":"Tuas Crescent","codes":["EW31"],"lines":["EW"],"lon":103.64957,"lat":1.32081},{"id":"DT22","name":"Jalan Besar","codes":["DT22"],"lines":["DT"],"lon":103.85523,"lat":1.30513},{"id":"NS13","name":"Yishun","codes":["NS13"],"lines":["NS"],"lon":103.83503,"lat":1.42938},{"id":"BP3","name":"Keat Hong","codes":["BP3"],"lines":["BP"],"lon":103.74903,"lat":1.3786},{"id":"TE24","name":"Katong Park","codes":["TE24"],"lines":["TE"],"lon":103.88618,"lat":1.29783},{"id":"NE16","name":"Sengkang","codes":["NE16","STC"],"lines":["NE","SKE","SKW"],"lon":103.89529,"lat":1.39133},{"id":"DT29","name":"Bedok North","codes":["DT29"],"lines":["DT"],"lon":103.91804,"lat":1.33475},{"id":"EW7","name":"Eunos","codes":["EW7"],"lines":["EW"],"lon":103.90306,"lat":1.31981},{"id":"DT23","name":"Bendemeer","codes":["DT23"],"lines":["DT"],"lon":103.86307,"lat":1.31358},{"id":"TE3","name":"Woodlands South","codes":["TE3"],"lines":["TE"],"lon":103.7943,"lat":1.42715},{"id":"EW32","name":"Tuas West Road","codes":["EW32"],"lines":["EW"],"lon":103.64015,"lat":1.3295},{"id":"NS8","name":"Marsiling","codes":["NS8"],"lines":["NS"],"lon":103.77422,"lat":1.43254},{"id":"BP4","name":"Teck Whye","codes":["BP4"],"lines":["BP"],"lon":103.75365,"lat":1.37667},{"id":"TE25","name":"Tanjong Katong","codes":["TE25"],"lines":["TE"],"lon":103.89737,"lat":1.29932},{"id":"EW6","name":"Kembangan","codes":["EW6"],"lines":["EW"],"lon":103.91276,"lat":1.32106},{"id":"NS12","name":"Canberra","codes":["NS12"],"lines":["NS"],"lon":103.8295,"lat":1.44337},{"id":"BP7","name":"Petir","codes":["BP7"],"lines":["BP"],"lon":103.76663,"lat":1.37776},{"id":"BP5","name":"Phoenix","codes":["BP5"],"lines":["BP"],"lon":103.75801,"lat":1.37862},{"id":"BP13","name":"Senja","codes":["BP13"],"lines":["BP"],"lon":103.76238,"lat":1.38268},{"id":"DT30","name":"Bedok Reservoir","codes":["DT30"],"lines":["DT"],"lon":103.93189,"lat":1.33628},{"id":"NE17","name":"Punggol","codes":["NE17","PTC"],"lines":["NE","PGE","PGW"],"lon":103.90235,"lat":1.40525},{"id":"NS9","name":"Woodlands","codes":["NS9","TE2"],"lines":["NS","TE"],"lon":103.78696,"lat":1.43718},{"id":"EW33","name":"Tuas Link","codes":["EW33"],"lines":["EW"],"lon":103.63696,"lat":1.34043},{"id":"TE26","name":"Marine Parade","codes":["TE26"],"lines":["TE"],"lon":103.90498,"lat":1.30261},{"id":"BP12","name":"Jelapang","codes":["BP12"],"lines":["BP"],"lon":103.76452,"lat":1.38668},{"id":"BP8","name":"Pending","codes":["BP8"],"lines":["BP"],"lon":103.77126,"lat":1.37618},{"id":"NS11","name":"Sembawang","codes":["NS11"],"lines":["NS"],"lon":103.82006,"lat":1.44909},{"id":"EW5","name":"Bedok","codes":["EW5"],"lines":["EW"],"lon":103.93,"lat":1.32394},{"id":"DT31","name":"Tampines West","codes":["DT31"],"lines":["DT"],"lon":103.93856,"lat":1.34552},{"id":"NE18","name":"Punggol Coast","codes":["NE18"],"lines":["NE"],"lon":103.91033,"lat":1.41502},{"id":"TE1","name":"Woodlands North","codes":["TE1"],"lines":["TE"],"lon":103.78552,"lat":1.44865},{"id":"BP9","name":"Bangkit","codes":["BP9"],"lines":["BP"],"lon":103.77264,"lat":1.38006},{"id":"NS10","name":"Admiralty","codes":["NS10"],"lines":["NS"],"lon":103.80096,"lat":1.44064},{"id":"BP11","name":"Segar","codes":["BP11"],"lines":["BP"],"lon":103.76959,"lat":1.38779},{"id":"TE27","name":"Marine Terrace","codes":["TE27"],"lines":["TE"],"lon":103.91511,"lat":1.30666},{"id":"BP10","name":"Fajar","codes":["BP10"],"lines":["BP"],"lon":103.7708,"lat":1.38455},{"id":"EW2","name":"Tampines","codes":["EW2","DT32"],"lines":["EW","DT"],"lon":103.94508,"lat":1.35337},{"id":"SW1","name":"Cheng Lim","codes":["SW1"],"lines":["SKW"],"lon":103.89371,"lat":1.39631},{"id":"SE1","name":"Compassvale","codes":["SE1"],"lines":["SKE"],"lon":103.90044,"lat":1.39452},{"id":"SW8","name":"Renjong","codes":["SW8"],"lines":["SKW"],"lon":103.89048,"lat":1.38671},{"id":"SE5","name":"Ranggung","codes":["SE5"],"lines":["SKE"],"lon":103.89735,"lat":1.38403},{"id":"EW4","name":"Tanah Merah","codes":["EW4","CG"],"lines":["EW","CG"],"lon":103.94651,"lat":1.32726},{"id":"TE28","name":"Siglap","codes":["TE28"],"lines":["TE"],"lon":103.93003,"lat":1.31001},{"id":"SW2","name":"Farmway","codes":["SW2"],"lines":["SKW"],"lon":103.88917,"lat":1.39719},{"id":"SE2","name":"Rumbia","codes":["SE2"],"lines":["SKE"],"lon":103.90594,"lat":1.39151},{"id":"DT33","name":"Tampines East","codes":["DT33"],"lines":["DT"],"lon":103.95498,"lat":1.35608},{"id":"SW7","name":"Tongkang","codes":["SW7"],"lines":["SKW"],"lon":103.88581,"lat":1.38945},{"id":"SE4","name":"Kangkar","codes":["SE4"],"lines":["SKE"],"lon":103.9022,"lat":1.38392},{"id":"PW1","name":"Sam Kee","codes":["PW1"],"lines":["PGW"],"lon":103.90458,"lat":1.40975},{"id":"PE7","name":"Damai","codes":["PE7"],"lines":["PGE"],"lon":103.90856,"lat":1.40528},{"id":"PE1","name":"Cove","codes":["PE1"],"lines":["PGE"],"lon":103.90585,"lat":1.39946},{"id":"PW7","name":"Soo Teck","codes":["PW7"],"lines":["PGW"],"lon":103.89724,"lat":1.40539},{"id":"SE3","name":"Bakau","codes":["SE3"],"lines":["SKE"],"lon":103.90546,"lat":1.38803},{"id":"TE29","name":"Bayshore","codes":["TE29"],"lines":["TE"],"lon":103.94231,"lat":1.31312},{"id":"EW3","name":"Simei","codes":["EW3"],"lines":["EW"],"lon":103.95338,"lat":1.34318},{"id":"SW3","name":"Kupang","codes":["SW3"],"lines":["SKW"],"lon":103.88124,"lat":1.3982},{"id":"SW6","name":"Layar","codes":["SW6"],"lines":["SKW"],"lon":103.88007,"lat":1.39211},{"id":"PW2","name":"Teck Lee","codes":["PW2"],"lines":["PGW"],"lon":103.90665,"lat":1.41271},{"id":"PE6","name":"Oasis","codes":["PE6"],"lines":["PGE"],"lon":103.91268,"lat":1.40232},{"id":"PE2","name":"Meridian","codes":["PE2"],"lines":["PGE"],"lon":103.90887,"lat":1.39698},{"id":"PW6","name":"Sumang","codes":["PW6"],"lines":["PGW"],"lon":103.89853,"lat":1.40853},{"id":"DT34","name":"Upper Changi","codes":["DT34"],"lines":["DT"],"lon":103.96126,"lat":1.34169},{"id":"SW5","name":"Fernvale","codes":["SW5"],"lines":["SKW"],"lon":103.8763,"lat":1.39192},{"id":"PW3","name":"Punggol Point","codes":["PW3"],"lines":["PGW"],"lon":103.90666,"lat":1.41684},{"id":"SW4","name":"Thanggam","codes":["SW4"],"lines":["SKW"],"lon":103.87565,"lat":1.39743},{"id":"PE3","name":"Coral Edge","codes":["PE3"],"lines":["PGE"],"lon":103.91264,"lat":1.39388},{"id":"PE5","name":"Kadaloor","codes":["PE5"],"lines":["PGE"],"lon":103.91644,"lat":1.3996},{"id":"PW5","name":"Nibong","codes":["PW5"],"lines":["PGW"],"lon":103.90031,"lat":1.41183},{"id":"DT35","name":"Expo","codes":["DT35","CG1"],"lines":["CG","DT"],"lon":103.96224,"lat":1.33564},{"id":"PW4","name":"Samudera","codes":["PW4"],"lines":["PGW"],"lon":103.90219,"lat":1.41598},{"id":"PE4","name":"Riviera","codes":["PE4"],"lines":["PGE"],"lon":103.91613,"lat":1.39458},{"id":"EW1","name":"Pasir Ris","codes":["EW1"],"lines":["EW"],"lon":103.94925,"lat":1.37303},{"id":"CG2","name":"Changi Airport","codes":["CG2"],"lines":["CG"],"lon":103.98856,"lat":1.35734}],"segs":[["NS","NS1","NS2",2.95],["NS","NS2","NS3",2.13],["NS","NS3","NS4",3.86],["NS","NS4","NS5",2.48],["NS","NS5","NS7",4.56],["NS","NS7","NS8",2.65],["NS","NS8","NS9",2.4],["NS","NS9","NS10",2.38],["NS","NS10","NS11",2.96],["NS","NS11","NS12",2.47],["NS","NS12","NS13",2.7],["NS","NS13","NS14",2.25],["NS","NS14","NS15",5.34],["NS","NS15","NS16",2.44],["NS","NS16","NS17",2.95],["NS","NS17","NS18",2.15],["NS","NS18","NS19",1.79],["NS","NS19","NS20",2.27],["NS","NS20","NS21",1.85],["NS","NS21","NS22",2.23],["NS","NS22","NS23",1.71],["NS","NS23","NS24",1.72],["NS","NS24","NS25",1.98],["NS","NS25","NS26",1.97],["NS","NS26","NS27",2.0],["NS","NS27","NS28",1.99],["EW","EW1","EW2",3.04],["EW","EW2","EW3",2.4],["EW","EW3","EW4",3.15],["EW","EW4","EW5",2.91],["EW","EW5","EW6",2.74],["EW","EW6","EW7",1.95],["EW","EW7","EW8",2.17],["EW","EW8","EW9",1.99],["EW","EW9","EW10",2.25],["EW","EW10","EW11",2.03],["EW","EW11","EW12",1.98],["EW","EW12","NS25",1.84],["EW","NS25","NS26",1.97],["EW","NS26","EW15",1.99],["EW","EW15","EW16",1.79],["EW","EW16","EW17",2.41],["EW","EW17","EW18",2.07],["EW","EW18","EW19",2.2],["EW","EW19","EW20",2.08],["EW","EW20","EW21",1.95],["EW","EW21","EW22",2.33],["EW","EW22","EW23",2.49],["EW","EW23","NS1",3.98],["EW","NS1","EW25",2.45],["EW","EW25","EW26",2.13],["EW","EW26","EW27",2.58],["EW","EW27","EW28",1.8],["EW","EW28","EW29",3.36],["EW","EW29","EW30",3.1],["EW","EW30","EW31",2.63],["EW","EW31","EW32",2.45],["EW","EW32","EW33",2.27],["CG","EW4","DT35",2.98],["CG","DT35","CG2",4.77],["NE","NE1","EW16",3.36],["NE","EW16","NE4",1.55],["NE","NE4","NE5",1.45],["NE","NE5","NS24",2.02],["NE","NS24","NE7",1.95],["NE","NE7","NE8",1.89],["NE","NE8","NE9",1.93],["NE","NE9","NE10",2.42],["NE","NE10","NE11",1.78],["NE","NE11","NE12",2.07],["NE","NE12","NE13",2.52],["NE","NE13","NE14",2.44],["NE","NE14","NE15",2.05],["NE","NE15","NE16",1.89],["NE","NE16","NE17",2.71],["NE","NE17","NE18",2.42],["CC","CC4","CC5",1.77],["CC","CC5","CC6",2.22],["CC","CC6","CC7",1.78],["CC","CC7","CC8",1.6],["CC","CC8","EW8",2.1],["CC","EW8","CC10",1.89],["CC","CC10","CC11",1.81],["CC","CC11","CC12",2.23],["CC","CC12","NE12",1.96],["CC","NE12","CC14",2.02],["CC","CC14","NS17",2.52],["CC","NS17","CC16",2.22],["CC","CC16","CC17",2.07],["CC","CC17","CC19",4.4],["CC","CC19","CC20",1.91],["CC","CC20","CC21",2.3],["CC","CC21","EW21",1.71],["CC","EW21","CC23",1.94],["CC","CC23","CC24",1.7],["CC","CC24","CC25",2.16],["CC","CC25","CC26",2.22],["CC","CC26","CC27",2.23],["CC","CC27","CC28",1.81],["CC","CC28","NE1",2.33],["CC","NE1","CC30",2.02],["CC","CC30","CC31",1.72],["CC","CC31","CC32",2.01],["CC","CC32","NS27",1.76],["CC","NS27","CC34",1.97],["CC","CC34","CC4",2.27],["CCB","NS24","CC2",1.56],["CCB","CC2","CC3",1.72],["CCB","CC3","CC4",1.67],["DT","DT1","DT2",1.89],["DT","DT2","DT3",1.76],["DT","DT3","DT4",1.82],["DT","DT4","DT5",2.5],["DT","DT5","DT6",2.05],["DT","DT6","DT7",2.4],["DT","DT7","DT8",2.31],["DT","DT8","CC19",1.81],["DT","CC19","DT10",2.12],["DT","DT10","NS21",2.72],["DT","NS21","NE7",2.36],["DT","NE7","DT13",1.46],["DT","DT13","EW12",1.48],["DT","EW12","CC4",1.78],["DT","CC4","CC34",2.13],["DT","CC34","DT17",1.85],["DT","DT17","DT18",1.6],["DT","DT18","NE4",1.64],["DT","NE4","DT20",1.91],["DT","DT20","DT21",2.0],["DT","DT21","DT22",1.82],["DT","DT22","DT23",2.07],["DT","DT23","DT24",2.2],["DT","DT24","DT25",2.3],["DT","DT25","CC10",1.73],["DT","CC10","DT27",1.97],["DT","DT27","DT28",2.13],["DT","DT28","DT29",1.89],["DT","DT29","DT30",2.41],["DT","DT30","DT31",2.54],["DT","DT31","EW2",2.14],["DT","EW2","DT33",2.15],["DT","DT33","DT34",3.31],["DT","DT34","DT35",1.64],["TE","TE1","NS9",2.2],["TE","NS9","TE3",2.37],["TE","TE3","TE4",4.9],["TE","TE4","TE5",3.38],["TE","TE5","TE6",2.39],["TE","TE6","TE7",2.07],["TE","TE7","TE8",2.14],["TE","TE8","CC17",2.85],["TE","CC17","DT10",3.64],["TE","DT10","TE12",2.55],["TE","TE12","TE13",1.8],["TE","TE13","NS22",1.83],["TE","NS22","TE15",1.82],["TE","TE15","TE16",1.81],["TE","TE16","EW16",1.93],["TE","EW16","TE18",1.39],["TE","TE18","TE19",1.72],["TE","TE19","NS27",1.53],["TE","NS27","TE22",2.67],["TE","TE22","TE23",3.41],["TE","TE23","TE24",2.21],["TE","TE24","TE25",2.13],["TE","TE25","TE26",1.9],["TE","TE26","TE27",2.1],["TE","TE27","TE28",2.73],["TE","TE28","TE29",2.22],["BP","NS4","BP2",1.58],["BP","BP2","BP3",1.36],["BP","BP3","BP4",1.59],["BP","BP4","BP5",1.49],["BP","BP5","DT1",1.51],["BP","DT1","BP7",1.53],["BP","BP7","BP8",1.58],["BP","BP8","BP9",1.45],["BP","BP9","BP10",2.08],["BP","BP10","BP11",1.48],["BP","BP11","BP12",1.72],["BP","BP12","BP13",1.54],["BP","BP13","DT1",1.56],["SKE","NE16","SE1",1.9],["SKE","SE1","SE2",1.95],["SKE","SE2","SE3",1.3],["SKE","SE3","SE4",1.7],["SKE","SE4","SE5",1.98],["SKE","SE5","NE16",2.24],["SKW","NE16","SW1",1.9],["SKW","SW1","SW2",1.52],["SKW","SW2","SW3",2.17],["SKW","SW3","SW4",1.69],["SKW","SW4","SW5",1.66],["SKW","SW5","SW6",1.39],["SKW","SW6","SW7",1.95],["SKW","SW7","SW8",1.76],["SKW","SW8","NE16",2.06],["PGE","NE17","PE1",2.04],["PGE","PE1","PE2",1.34],["PGE","PE2","PE3",1.64],["PGE","PE3","PE4",1.5],["PGE","PE4","PE5",1.81],["PGE","PE5","PE6",1.61],["PGE","PE6","PE7",1.57],["PGE","PE7","NE17",1.76],["PGW","NE17","PW1",1.67],["PGW","PW1","PW2",1.4],["PGW","PW2","PW3",1.53],["PGW","PW3","PW4",1.52],["PGW","PW4","PW5",1.49],["PGW","PW5","PW6",1.43],["PGW","PW6","PW7",1.32],["PGW","PW7","NE17",2.24]],"walks":[["CC34","CC","DT",1],["NS17","CC","NS",4],["CC19","CC","DT",4],["EW12","DT","EW",4],["DT1","BP","DT",4],["EW21","CC","EW",3.5],["CC17","CC","TE",4],["NE4","DT","NE",3],["NS4","BP","NS",3],["NS25","EW","NS",1.0],["NS24","CCB","NE",3],["NS24","CCB","NS",5],["NS24","NE","NS",4],["DT35","CG","DT",3],["NE1","CC","NE",5],["NS1","EW","NS",0.5],["NE7","DT","NE",3],["CC10","CC","DT",1],["NS27","CC","NS",4],["NS27","CC","TE",5],["NS27","NS","TE",5],["NS21","DT","NS",4],["NS22","NS","TE",6],["EW16","EW","NE",4],["EW16","EW","TE",6],["EW16","NE","TE",6],["EW8","CC","EW",3],["CC4","CC","CCB",0.5],["CC4","CC","DT",4],["CC4","CCB","DT",4],["NE17","NE","PGE",3],["NE17","NE","PGW",3],["NE17","PGE","PGW",1.5],["NS26","EW","NS",1.0],["NE16","NE","SKE",3],["NE16","NE","SKW",3],["NE16","SKE","SKW",1.5],["NE12","CC","NE",4],["DT10","DT","TE",3],["EW2","DT","EW",5],["EW4","CG","EW",0.5],["NS9","NS","TE",4]]};
+// URA condo leases within 800 m, Jul 2025 – Jun 2026. Studio = 1-bed lease under 40 m² (subset of 1br).
+// id: [rent median, rent p25, rent p75, leases, psf median, psf p25, psf p75, typical 1-bed sq ft]
+const RENTS = { "1br": {
+BP13:[3000,2900,3000,84,5.07,4.9,5.09,590],BP2:[2900,2800,3000,46,4.9,4.09,5.24,590],BP3:[3000,2900,3050,24,5.24,5.07,5.63,590],
+BP4:[2950,2900,3000,92,5.07,4.9,5.15,590],BP5:[3000,2900,3000,119,5.07,4.9,5.15,590],BP7:[3000,2900,3000,47,5.07,4.9,5.15,590],
+CC10:[3000,3000,3050,52,6.19,6.17,6.3,480],CC11:[3000,3000,3050,52,6.19,6.17,6.3,480],CC12:[3000,2900,3100,261,6.19,5.99,6.4,480],
+CC14:[3000,2700,3100,104,6.62,6.3,7.17,480],CC16:[3300,3000,3500,139,6.92,5.63,7.23,480],CC17:[3400,2850,3600,18,5.5,5.15,5.86,700],
+CC19:[3200,3000,3400,83,5.57,4.57,6.66,590],CC2:[4000,3700,4300,824,8.26,6.42,9.29,480],CC20:[3800,3600,4000,189,6.33,5.72,6.76,590],
+CC21:[3600,3300,3900,135,7.95,6.47,8.58,480],CC23:[3900,3500,4350,173,5.57,4.79,6,810],CC25:[3100,2900,3400,181,7.23,6.65,7.7,480],
+CC26:[3300,3000,3500,262,7.02,6.19,7.64,480],CC27:[3600,3450,3800,49,6.81,4.83,7.23,480],CC28:[3500,3200,3800,81,7.23,5.14,7.96,480],
+CC3:[4200,4000,4550,518,8.46,7.74,9.78,480],CC30:[3600,3500,3700,145,7.43,7.23,7.64,480],CC31:[3700,3250,4000,363,7.85,6.76,8.49,480],
+CC32:[4350,4000,4700,1203,6.84,6.33,8.05,590],CC34:[5700,5400,5900,69,8.15,7.72,8.43,700],CC4:[4300,4000,4800,649,8.26,6.72,9.13,480],
+CC5:[4400,4000,4800,558,7.76,6.19,9.29,590],CC6:[3800,3100,4000,25,4.77,4.56,4.92,810],CC7:[2800,2600,3200,604,6.42,5.71,6.9,480],
+CC8:[2800,2600,3000,819,6.19,5.39,6.9,480],DT1:[3000,2900,3000,119,5.07,4.9,5.15,590],DT10:[3550,3200,3800,93,6.81,5.31,7.85,480],
+DT13:[3800,3300,4200,794,6.86,5.99,8.23,590],DT17:[4500,4100,4900,999,7,6.43,7.85,700],DT18:[4500,4000,4900,1097,6.93,6.29,7.85,700],
+DT2:[3000,2950,3200,309,5.74,5.24,6.19,480],DT20:[4000,3500,4450,630,6.44,5.72,7.64,590],DT21:[3900,3500,4200,768,7.28,5.91,8.67,480],
+DT22:[3800,3450,4300,666,7.02,5.91,8.36,590],DT23:[3500,3200,3800,316,6.19,5.91,6.86,590],DT24:[3000,3000,3150,106,6.19,6.19,6.4,480],
+DT25:[3000,3000,3200,72,6.19,5.99,6.4,480],DT27:[2900,2850,3050,31,5.99,5.89,6.3,480],DT28:[2900,2800,3000,112,5.32,4.97,5.99,480],
+DT29:[2900,2700,3000,64,5.88,5.16,6.19,480],DT3:[3000,2950,3200,315,5.74,5.2,6.19,590],DT30:[3200,3100,3300,65,5.24,4.72,5.41,590],
+DT34:[3100,2900,3200,6,2.88,2.83,3.08,1020],DT5:[3000,2800,3200,249,6.5,5.99,7.23,480],DT6:[3350,3200,3500,179,6.08,5.57,6.61,590],
+DT7:[3700,3600,3800,93,7.64,7.33,7.8,480],DT8:[3200,3000,3400,85,5.57,4.57,6.61,590],EW1:[2800,2650,3000,192,5.78,5.37,6.19,480],
+EW10:[2900,2650,3400,103,6.9,6.09,7.33,480],EW11:[3700,3400,4350,449,6.11,5.82,6.94,590],EW12:[4300,4000,4700,700,8.26,6.43,9.08,480],
+EW15:[4150,3900,4600,1045,7.23,6.42,8.26,590],EW16:[3900,3500,4200,836,7.01,6.42,7.96,590],EW17:[3900,3600,4300,86,7.33,5.74,8.67,480],
+EW18:[3600,3400,3800,195,7.23,6.81,7.62,480],EW19:[3500,3400,3700,581,7.43,7.23,7.85,480],EW20:[3500,3400,3600,51,7.12,6.14,7.43,480],
+EW21:[3850,3500,4200,251,5.91,5.08,7.64,590],EW22:[3900,3700,4150,33,6.25,6,6.84,590],EW23:[3400,3200,3500,250,6.92,6.61,7.23,480],
+EW25:[3200,3100,3500,14,5.32,4.98,5.6,590],EW26:[3350,3200,3500,124,6.81,6.4,7.23,480],EW3:[2800,2700,3000,160,5.57,5.45,5.78,480],
+EW4:[3000,2850,3100,415,5.57,5.07,6.19,480],EW5:[3500,3450,3650,91,6,5.91,6.6,590],EW6:[2750,2600,3000,144,5.78,5.24,6.61,480],
+EW7:[3200,2700,3500,314,7.23,5.91,8.05,480],EW8:[3000,2800,3600,469,6.09,5.57,7.43,480],EW9:[2800,2600,3100,1152,6.4,5.68,7.03,480],
+NE1:[4100,4000,4300,76,7.31,6.76,8.49,590],NE10:[3200,3000,3350,576,6.61,6.19,7.23,480],NE11:[3200,3000,3400,278,6.61,5.78,6.92,480],
+NE12:[2700,2500,3000,245,6.5,5.57,6.81,480],NE13:[2800,2600,3000,217,5.78,5.24,6.61,480],NE14:[2700,2600,2800,24,5.47,5.16,5.78,480],
+NE15:[2900,2800,3050,163,6.19,5.78,6.4,480],NE16:[2800,2750,3000,90,5.78,5.12,6.19,480],NE17:[3000,2900,3150,229,5.57,5.24,5.99,590],
+NE4:[4000,3800,4300,588,6.93,5.72,8.05,590],NE5:[4000,3500,4400,335,5.84,5.16,7.28,700],NE7:[3500,3200,3800,616,6.25,5.57,7.09,590],
+NE8:[3100,2900,3500,556,6.19,5.78,7.64,480],NE9:[3000,2900,3200,193,6.3,6.17,6.71,480],NS1:[3700,3500,3800,154,7.64,7.23,7.85,480],
+NS11:[2800,2600,2800,11,4.73,4.35,4.77,590],NS12:[2800,2800,3000,38,5.78,4.75,6.19,480],NS13:[3300,3200,3400,47,5.57,5.41,5.74,590],
+NS17:[3400,3250,3700,95,6.61,5.54,7.02,480],NS18:[3000,3000,3100,87,6.19,5.99,6.19,480],NS19:[3000,2900,3200,222,5.78,5.24,6.4,480],
+NS20:[3350,3100,3700,556,6.4,5.57,7.02,480],NS21:[3750,3400,4000,567,6.61,5.91,7.62,590],NS22:[4500,4100,5000,634,7.6,6.81,8.67,590],
+NS23:[4100,3500,4500,941,7.09,6.25,7.96,590],NS24:[3700,3400,4100,776,6.42,5.57,7.26,590],NS25:[4200,4000,4700,261,8.88,8.26,10.32,480],
+NS26:[4300,4000,5000,735,7.43,6.44,8.23,590],NS27:[4500,4300,5000,773,6.76,6.29,7.58,700],NS4:[2800,2800,2900,22,4.04,3.64,4.14,700],
+PE1:[2800,2750,2900,56,5.78,5.57,5.99,480],PE7:[3000,2900,3150,229,5.57,5.24,5.99,590],PW1:[3000,2900,3150,229,5.57,5.24,5.99,590],
+PW5:[3100,3000,3200,173,5.41,5.24,6.09,590],PW6:[3000,2900,3150,229,5.57,5.24,5.99,590],PW7:[3000,2900,3150,229,5.57,5.24,5.99,590],
+SE1:[3200,2950,3300,31,4.09,3.72,4.43,700],SE2:[3300,3300,3400,8,3.55,3.3,3.62,910],SE3:[3300,3300,3400,8,3.55,3.3,3.62,910],
+SE4:[2700,2550,3000,35,5.37,5.01,5.57,480],SE5:[2900,2800,3000,170,6.19,5.78,6.4,480],SW1:[3000,2900,3200,23,4.29,3.95,4.57,700],
+SW3:[2600,2550,2700,139,5.57,5.37,5.99,480],SW4:[2600,2550,2700,139,5.57,5.37,5.99,480],SW5:[2600,2550,2700,139,5.57,5.37,5.99,480],
+SW6:[2600,2550,2700,76,5.37,5.26,5.57,480],SW7:[2650,2600,2700,23,5.47,5.37,5.57,480],SW8:[2950,2800,3100,186,5.99,5.68,6.4,480],
+TE12:[6000,5500,6250,31,8.58,8,9.29,700],TE13:[4600,4000,5500,90,8.86,6.76,9.7,590],TE15:[3800,3400,4300,1316,7.02,6.17,7.95,590],
+TE16:[3900,3600,4500,384,7.43,6.19,8.18,590],TE18:[4050,3800,4500,1186,7.43,6.42,8.26,590],TE19:[4400,4000,4800,1554,6.93,6.29,7.85,700],
+TE23:[3800,3100,4000,25,4.77,4.56,4.92,810],TE24:[3400,3100,3800,87,7.02,5.24,8.23,480],TE25:[3600,3400,3800,296,6.81,5.91,7.54,480],
+TE26:[3500,3150,3800,425,6.42,5.74,7.26,590],TE27:[2800,2600,3000,170,6.1,5.28,6.9,480],TE28:[3400,3000,3600,259,5.91,4.9,6.6,590],
+TE29:[3100,2900,3200,60,5.03,4.57,5.6,590],TE4:[2750,2650,3000,8,5.07,4.88,5.14,590],TE5:[3300,3200,3400,22,6.76,6.61,6.97,480],
+TE6:[3000,2900,3100,38,7.43,6.25,7.96,380],TE7:[3000,3000,3100,65,6.19,6.19,6.4,480],TE8:[3200,3000,3450,181,6.64,6.19,7.12,480]
+},
+"studio": {EW21:[3350,3100,3450,5,8.89,8.23,9.16,380],CC21:[3300,3200,3350,34,9.22,8.56,12.26,380],CC25:[2900,2800,3000,90,7.7,7.43,7.96,380],CC26:[2900,2800,3000,87,7.7,7.43,7.96,380],CC19:[3000,3000,3000,12,7.96,7.93,7.96,380],CC28:[3200,3000,3250,24,8.49,7.96,8.56,380],EW19:[3200,2900,3500,111,8.49,7.7,9.29,380],NE1:[3800,3800,4000,7,10.09,10.02,10.62,380],CC16:[2650,2550,2950,14,7.03,6.7,7.83,380],DT8:[3000,3000,3000,12,7.96,7.93,7.96,380],DT10:[3050,3000,3150,19,8.1,7.96,8.36,380],CC31:[3200,3100,3250,107,8.49,8.23,8.63,380],EW16:[3150,3000,3200,142,8.36,7.96,8.49,380],CC32:[3600,3500,3800,61,9.56,9.29,10.09,380],CC14:[2700,2600,2800,44,7.17,6.9,7.43,380],EW15:[3600,3500,3800,61,9.56,9.29,10.09,380],EW26:[3300,3100,3400,20,8.76,8.23,9.02,380],NE7:[3000,2800,3200,70,7.96,7.47,8.49,380],NE12:[2550,2500,2600,112,6.77,6.64,6.93,380],TE8:[2650,2550,2950,14,7.03,6.7,7.83,380],NS26:[4350,4200,4900,11,11.55,11.19,13.01,380],DT5:[2800,2700,2950,95,7.43,7.17,7.83,380],DT13:[3800,3000,4100,143,10.09,7.96,10.88,380],CC12:[2550,2400,2600,22,6.77,6.37,6.9,380],NS25:[4000,3900,4300,39,10.62,10.34,11.37,380],EW12:[4000,3800,4200,116,10.62,10.09,11.15,380],NE4:[2500,2400,2850,35,6.64,6.37,7.56,380],CC4:[4000,3900,4200,101,10.62,10.35,11.15,380],TE13:[3800,3750,3800,7,10.09,9.89,10.09,380],NE5:[2900,2500,3350,61,7.7,6.64,8.89,380],TE6:[3000,2900,3000,21,7.96,7.7,7.96,380],NS20:[2850,2750,2950,23,7.56,7.3,7.83,380],CC5:[4000,3800,4200,100,10.62,10.09,11.15,380],NS19:[2800,2700,2950,28,7.43,7.13,7.76,380],NE8:[2950,2750,3200,179,7.96,7.43,8.49,380],NS24:[3200,3000,3400,63,8.49,7.96,9.02,380],TE18:[3500,2800,3650,96,9.29,7.37,9.69,380],EW11:[3300,3200,3500,72,8.76,8.49,9.29,380],NS23:[3200,3100,3400,93,8.49,8.23,9.02,380],DT18:[2500,2400,2850,35,6.64,6.37,7.56,380],TE15:[3200,3050,3300,163,8.49,8.1,8.76,380],TE19:[3600,3500,3800,61,9.56,9.29,10.09,380],NE11:[2550,2500,2650,24,6.77,6.6,6.97,380],NE9:[2700,2600,2850,49,7.3,6.9,7.56,380],CC3:[4000,3900,4200,101,10.62,10.35,11.15,380],EW8:[2700,2600,2900,111,7.3,6.9,7.7,380],NE13:[2600,2500,2700,38,6.97,6.64,7.17,380],EW10:[2650,2600,2900,41,7.03,6.9,7.7,380],CC7:[2600,2500,2800,234,6.9,6.64,7.43,380],DT20:[3300,3100,3450,85,8.71,8.23,9.16,380],NE10:[3000,2900,3100,114,7.96,7.7,8.23,380],CC2:[4000,3800,4200,140,10.62,10.09,11.15,380],CC8:[2600,2500,2800,264,6.9,6.64,7.43,380],EW9:[2700,2550,2900,456,7.17,6.74,7.66,380],DT21:[4000,3800,4200,117,10.62,10.09,11.15,380],NE15:[2800,2700,2900,17,7.43,7.17,7.7,380],DT28:[2600,2500,2600,5,6.9,6.64,6.9,380],DT22:[3900,3050,4100,123,10.35,8.23,10.95,380],TE24:[3050,2500,3100,25,8.23,7.17,8.49,380],NE16:[2800,2700,2900,17,7.43,7.17,7.7,380],EW7:[3150,2600,3300,120,8.36,6.9,8.76,380],DT23:[3150,2700,3400,84,8.49,7.43,9.02,380],TE25:[2700,2600,2800,41,7.17,6.9,7.43,380],EW6:[2600,2400,2700,49,6.9,6.37,7.17,380],NS12:[2800,2800,3000,5,7.43,7.43,7.96,380],TE26:[2850,2700,3000,59,7.56,7.17,7.96,380],TE27:[2600,2550,2700,67,6.9,6.77,7.17,380],SW8:[2800,2700,2900,17,7.43,7.17,7.7,380],SE5:[2800,2700,2900,17,7.43,7.17,7.7,380],EW4:[3000,2800,3100,42,7.96,7.43,8.23,380],TE28:[2600,2500,3150,34,6.9,6.64,8.36,380],SW3:[2600,2500,2650,28,6.9,6.64,7.03,380],SW5:[2600,2500,2650,28,6.9,6.64,7.03,380],SW4:[2600,2500,2650,28,6.9,6.64,7.03,380]},
+"2br": {CC23:[4500,4100,5300,281,4.7,4.43,5.03,910],EW21:[4900,4200,5800,302,4.82,4.42,5.94,910],CC21:[5500,4700,6000,204,5.67,4.81,6.56,1020],CC25:[4100,3800,4700,152,5.26,4.32,6.2,910],CC20:[4950,4500,5600,230,5.38,4.69,5.79,1020],CC26:[4300,4000,4500,138,5.87,5.22,6.59,810],CC19:[4350,4000,4800,129,4.92,4.39,5.51,910],CC27:[4600,4500,4800,32,5.7,5.57,5.95,810],EW20:[4500,4300,5000,77,5.82,4.7,6.43,810],EW22:[4800,4100,5500,126,4.62,4.15,5.81,1020],CC28:[5250,4800,5700,267,5.57,5.27,5.9,910],EW19:[4600,4300,4850,521,6.43,5.72,7,700],EW23:[4300,4000,4500,438,5.57,4.59,6,810],CC17:[4150,3850,4350,56,4.7,4.36,4.83,910],NE1:[5100,4200,5700,149,6.19,4.95,7.08,810],EW18:[4800,4500,5450,479,6,5.45,6.72,810],CC16:[4200,3900,4500,127,5.45,4.16,6.08,810],CC30:[4300,4100,4500,202,6.04,5.86,6.29,700],DT8:[4450,4000,5050,159,4.7,4.01,5.24,910],EW17:[5000,4300,5400,256,5.47,4.7,6.35,910],DT10:[4950,4200,5800,227,5.28,4.56,6.16,1020],NS1:[4500,4400,4700,142,6.57,6.43,6.86,700],CC31:[5100,4700,5500,388,6.56,5.82,7.43,810],NS17:[4200,4000,4500,203,5.43,4.7,5.72,810],DT7:[4700,4400,5000,160,6.72,6.19,7.11,700],EW16:[5200,4750,5600,616,6.34,5.7,7.15,810],EW25:[4000,3800,4200,66,4.06,3.91,4.26,1020],NS21:[4900,4400,5800,1224,5.48,4.91,6.29,910],CC32:[6000,5350,7000,831,6.69,6.16,7.26,910],CC14:[4300,4000,4500,155,4.81,4.08,5.2,910],EW15:[5500,5000,6200,830,6.57,5.68,7.22,910],DT6:[4300,4000,4600,354,4.7,4.34,5.36,910],NS27:[6900,6100,7700,585,6.67,6.19,7.26,1020],EW26:[4100,3900,4300,707,5.33,4.59,6,810],NE7:[4600,4000,5000,651,5.57,4.95,6.71,810],NS2:[4150,4000,4350,30,3.88,3.68,3.98,1130],NE12:[3550,3100,3800,356,5.15,4.16,5.86,700],TE8:[4000,3800,4400,166,5.57,5.29,5.82,700],NS26:[6200,5350,7000,517,6.76,5.87,7.43,910],CC34:[8000,7800,8500,73,7.35,6.9,7.82,1020],DT5:[4000,3600,4250,314,5.29,4.25,5.86,700],DT13:[4800,4200,5800,726,6.08,5.25,7.17,810],NS3:[3600,3500,3700,43,4.27,4.01,4.46,810],EW27:[4700,4600,4950,59,4.92,4.59,5.14,910],TE12:[7000,6500,7700,82,7.5,5.45,8.82,1020],CC12:[3800,3500,4000,350,5.2,4.83,5.57,700],TE7:[3900,3800,4000,131,4.83,4.37,5.43,810],NS25:[5550,4900,6400,243,8.11,7.58,8.61,700],EW12:[5000,4500,6300,650,7.1,5.33,8.29,810],NE4:[5250,5000,5600,412,6.32,5.3,7.08,810],NS18:[3800,3550,4200,108,5.43,4.71,5.74,700],CC4:[5800,5000,6800,437,7.94,7.06,8.61,700],DT4:[3600,3400,3800,154,3.72,3.5,3.93,1020],TE13:[6500,5300,7700,349,6.16,5.25,7.6,1020],NS16:[4150,4000,4300,55,4.59,3.54,5.13,910],NE5:[5700,5100,6300,167,5.23,4.78,6.16,1020],TE6:[3800,3700,3900,53,5.15,4.83,5.43,700],CC11:[3800,3600,3950,52,4.48,3.93,4.71,910],NS20:[4500,4000,5300,1183,5.28,4.7,6.08,910],NS22:[6000,5100,7300,989,6.54,5.25,7.82,910],CC5:[5400,4400,6500,488,6.13,4.46,7.86,910],NS19:[3800,3400,4200,368,4.9,4.48,5.91,810],DT3:[3800,3500,4000,392,3.91,3.52,4.83,910],DT17:[6700,5800,7500,680,6.72,6.22,7.17,1020],NS4:[3600,3400,3800,95,3.36,3.23,3.52,1020],NE8:[4200,3900,4600,532,5.43,4.37,6.08,810],NS24:[5000,4400,5600,941,5.79,5.09,6.75,910],TE18:[5500,5000,6100,902,6.67,5.82,7.18,810],CC10:[3750,3600,3900,45,4.58,4.15,4.75,910],EW11:[4600,4100,5000,445,5.46,5.02,5.9,910],NS15:[3600,3400,3800,99,3.51,3.27,3.72,1020],TE16:[5500,4900,6700,755,6.23,5.46,7.61,910],NS23:[5700,4900,6800,1166,6.16,5.3,7.31,1020],TE5:[3600,3400,3950,203,3.96,3.52,5.36,810],DT18:[6500,5600,7500,770,6.65,6.01,7.1,1020],DT2:[3900,3600,4000,223,4.58,3.49,5.25,810],CC6:[4800,4500,6100,65,4.52,3.72,4.82,1240],TE15:[5500,4700,6550,1774,6.15,5.23,7.43,910],TE19:[6250,5400,7200,1060,6.72,6.1,7.33,1020],NE11:[4200,3900,4500,491,6.15,5,6.76,700],NE9:[3800,3600,4000,181,4.86,4.26,5.5,810],CC3:[5900,5000,6700,401,8.11,7.31,8.74,700],EW8:[4100,3500,4600,487,4.7,4.11,6.19,910],NE13:[3700,3250,4000,289,4.83,4.26,5.41,700],NS5:[3300,3200,3400,15,3.61,3.5,3.72,910],EW10:[5650,4500,6100,76,5.87,5.18,6.52,1020],DT1:[3600,3350,3800,229,4.29,3.72,5.07,810],CC7:[3800,3200,4500,333,5.33,4.71,6.08,700],DT20:[5800,5100,6700,922,6.01,5.29,7.04,1020],NE10:[4150,3900,4400,693,5.7,4.95,6.59,700],CC2:[5000,4500,5750,844,7.06,5.57,8.45,700],CC8:[3700,3200,4250,414,5.07,4.32,5.99,700],TE4:[3300,3100,3600,16,4.31,3.75,4.61,700],DT25:[4050,3800,4300,96,5.72,4.58,6.15,700],EW9:[3800,3250,4000,584,5.72,5.07,6.29,590],NE14:[3300,3200,3500,34,4.72,4.47,5.41,700],DT27:[3500,3400,3700,50,5.74,5.43,5.91,590],DT21:[4900,4500,5500,822,6.69,5.36,8.19,700],NS14:[3300,3050,3500,42,3.55,3.28,3.83,910],TE23:[4800,4400,5500,188,4.31,4.01,4.71,1240],NE15:[3500,3450,3700,312,4.86,4.48,5,700],DT24:[3900,3800,4050,76,5.57,5.36,5.72,700],DT28:[3500,3400,3800,79,5.5,4.72,5.74,700],BP2:[3500,3350,3700,143,3.52,3.27,4.57,1020],DT22:[4800,4500,5700,607,5.7,5.2,7.2,810],NS13:[3800,3700,4000,86,5.54,5.18,5.72,700],BP3:[3500,3300,3600,77,4.46,3.45,5,810],TE24:[4350,3900,4800,180,5.07,4.59,5.93,910],NE16:[3500,3400,3650,190,4.58,4.21,5,810],DT29:[3650,3500,3900,90,4.46,4.21,4.71,810],EW7:[4200,3500,4600,280,5.99,4.65,6.88,700],DT23:[4500,4200,4800,286,5.57,5.14,5.79,810],TE3:[3600,3550,3750,15,3.62,3.47,4.08,1020],BP4:[3500,3300,3650,123,4.57,4.18,5,700],TE25:[5100,4700,5500,454,5.67,5.03,6.45,910],EW6:[3700,3400,4000,199,4.37,3.95,4.89,910],NS12:[3300,3200,3400,203,4.34,3.83,4.72,810],BP7:[3600,3400,3800,151,4.21,3.63,5.29,810],BP5:[3600,3350,3800,207,4.37,3.93,5.22,810],BP13:[3700,3400,3800,140,4.37,3.93,5.31,810],DT30:[3950,3700,4050,132,4.21,3.99,4.38,910],NE17:[3600,3500,3800,209,4.34,4.21,4.52,810],NS9:[3500,3300,3500,38,3.61,3.42,3.83,910],TE26:[5000,4500,5300,518,5.57,4.96,6.42,910],NS11:[3300,3250,3400,39,3.77,3.5,4.09,910],EW5:[4350,4200,4500,104,5.14,4.83,5.72,860],NS10:[3500,3500,3800,5,3.42,3.36,3.42,1020],TE27:[4050,3500,4500,162,4.92,4.38,5.24,810],SW1:[3700,3500,3800,36,3.86,3.61,4.34,1020],SE1:[3600,3450,3800,41,3.72,3.52,4.34,1020],SW8:[3550,3450,3700,329,4.83,4.43,5,700],SE5:[3500,3400,3700,336,4.83,4.46,5,700],EW4:[3600,3300,3900,526,5.15,4.48,5.57,700],TE28:[4000,3600,4400,305,4.16,3.81,5.41,910],SW2:[3500,3500,3600,15,4.4,4.34,4.74,810],SE2:[3500,3400,3600,48,4.34,4.13,4.46,810],DT33:[3500,3350,3500,6,4.34,4.15,4.34,810],SW7:[3200,3100,3350,135,4.43,3.83,4.57,700],SE4:[3400,3300,3500,100,3.93,3.72,4.21,910],PW1:[3600,3500,3800,185,4.34,4.21,4.52,810],PE7:[3700,3500,4000,112,4.46,4.34,4.71,810],PE1:[3500,3400,3650,66,4.34,4.21,4.52,810],PW7:[3600,3500,3800,185,4.34,4.21,4.52,810],SE3:[3200,3150,3300,5,3.5,3.44,3.61,910],TE29:[3800,3600,4000,392,4.01,3.72,4.26,910],EW3:[3500,3250,3900,413,4.76,4.29,5.15,700],SW3:[3200,3000,3300,298,4.57,4.43,4.9,700],SW6:[3200,3000,3300,274,4.57,4.29,4.86,700],PE6:[3300,3200,3550,19,4.57,4.36,5.04,700],PE2:[3500,3400,3650,84,4.4,4.21,4.58,810],PW6:[3600,3500,3800,185,4.34,4.21,4.52,810],DT34:[3500,3300,3900,229,3.72,3.39,4.11,910],SW5:[3200,3000,3300,317,4.57,4.29,4.9,700],SW4:[3200,3000,3300,298,4.57,4.43,4.9,700],PE3:[3500,3350,3600,60,4.4,4.21,4.58,810],PE5:[3300,3200,3550,17,4.57,4.36,5.07,700],PW5:[3600,3500,3900,148,4.34,4.21,4.58,810],PE4:[3500,3350,3600,60,4.4,4.21,4.58,810],EW1:[3500,3300,3700,473,4.71,4.09,5,700]},
+"3br": {CC23:[6300,5800,7450,154,4.84,4.52,5.17,1240],EW21:[7700,6300,8750,112,5.02,4.61,5.86,1350],CC21:[9500,7000,13600,302,5.57,4.41,6.43,1780],CC25:[5400,5000,6300,150,3.96,3.49,4.39,1350],CC20:[7800,6700,9800,587,4.79,4.01,5.37,1670],CC26:[5800,5100,7550,128,3.8,3.37,5.44,1350],CC19:[6400,5400,7700,108,4.48,4.04,5.12,1450],CC27:[6800,5800,7250,67,4.77,4.02,5.2,1350],EW20:[6300,5800,7600,66,4.6,3.94,6.34,1450],EW22:[6400,5400,7400,273,4,3.41,4.34,1560],CC28:[8000,7100,9500,439,5.51,5.04,5.82,1450],EW19:[6100,5800,6600,361,5.09,4.13,6.67,1130],EW23:[5800,5400,6500,290,4.69,4.34,5.72,1240],CC17:[5800,5200,9500,213,4.2,3.78,4.63,1450],NE1:[8300,7350,9000,90,6.06,4.5,6.41,1350],EW18:[6900,5900,8000,407,5.44,4.84,6.56,1240],CC16:[5250,4800,5900,121,3.88,3.6,5.31,1240],CC30:[6700,6000,8150,70,5.75,4.5,6.19,1130],DT8:[6800,6000,7800,189,4.48,4.04,5,1560],EW17:[7000,5900,7600,329,5.49,4.67,6.3,1240],DT10:[8000,6300,9800,369,4.7,4.02,5.28,1670],NS1:[5800,5200,6300,129,6.12,4.25,6.56,910],CC31:[6600,5900,8500,94,6.12,4.7,6.57,1350],NS17:[5400,5000,6000,169,4.42,3.97,5,1240],DT7:[6750,6400,7200,109,4.83,4.16,6.64,1350],EW16:[6500,5300,8000,209,5.54,4.25,6.87,1130],EW25:[4700,4500,5100,222,3.79,3.57,4.04,1240],NS21:[8100,6800,10000,1312,4.82,4.09,5.63,1670],CC32:[10000,8300,11350,224,6.41,5.77,7.83,1560],CC14:[5700,5200,6200,243,4.28,3.79,4.68,1350],EW15:[8300,6850,10100,184,5.77,5.07,7.43,1450],DT6:[6200,5700,7000,446,4.46,4.13,4.85,1350],NS27:[10500,9000,13500,371,6.22,5.78,7.02,1560],EW26:[5300,5000,6000,513,4.69,4.2,5.18,1130],NE7:[6300,5700,6900,379,5.02,4.44,5.67,1240],NS2:[4900,4300,5000,33,3.44,3.2,3.72,1350],NE12:[4800,4200,5100,254,4.25,3.68,4.61,1130],TE8:[5100,4800,5800,133,4.25,3.17,5.22,1240],NS26:[9800,8100,13500,297,6.03,5.48,6.73,1670],CC34:[16000,12800,18000,53,7.6,7.02,8.08,1990],DT5:[5100,4700,5700,213,4.13,3.4,4.83,1240],DT13:[6500,5800,7800,391,5.38,4.6,6.92,1240],NS3:[4300,4100,4500,69,3.39,3.12,3.55,1240],EW27:[5300,4650,6150,140,4.15,3.6,5.03,1240],TE12:[12000,8000,17000,373,5.37,4.4,6.47,1990],CC12:[4800,4300,5100,188,4.42,3.82,4.89,1130],TE7:[5000,4700,5500,189,3.72,3.08,4.16,1350],NS25:[16000,7500,19500,41,7.01,4.92,8.89,1780],EW12:[7500,6250,9900,230,6.74,5.06,7.69,1130],NE4:[6800,5500,7600,177,4.68,3.98,5.33,1350],NS18:[5300,5200,6150,94,4.77,4.6,5.23,1130],CC4:[8500,7350,11500,157,7.43,6.69,8.02,1350],DT4:[4500,4200,5200,416,3.46,3.23,3.72,1350],TE13:[13000,8900,18000,869,5.62,4.91,6.53,2100],NS16:[4950,4650,5500,99,4.6,3.7,4.93,1240],NE5:[7000,5450,7700,166,4.42,3.69,4.87,1560],TE6:[5000,4800,5200,33,4.69,4.6,4.89,1020],CC11:[4800,4600,5000,45,3.88,3.49,4.27,1130],NS20:[6900,5500,8100,917,4.54,4,5.19,1450],NS22:[10500,8200,14300,1846,5.53,4.37,6.61,1990],CC5:[8000,7100,9500,249,5.62,4.3,7.43,1560],NS19:[5400,4800,6500,489,4.16,3.72,4.6,1350],DT3:[4700,4300,5300,469,3.47,3.23,3.86,1350],DT17:[10500,9000,13500,371,6.22,5.78,7.02,1560],NS4:[4250,4000,4500,182,3.44,3.23,3.7,1240],NE8:[5700,5100,6300,433,4.83,4.28,5.46,1240],NS24:[6900,6200,8200,760,4.88,4.44,5.35,1450],TE18:[7800,6000,9800,250,5.63,4.54,6.88,1350],CC10:[4900,4800,5000,25,4.25,4.07,4.41,1130],EW11:[6300,5800,7000,276,4.85,4.47,5.28,1240],NS15:[4600,4400,5000,107,3.58,3.35,3.79,1240],TE16:[8100,7000,10000,875,5.9,5.08,6.9,1350],NS23:[8600,6800,11000,1859,4.93,4.19,5.92,1670],TE5:[4700,4300,5300,195,3.54,3.23,4.06,1240],DT18:[9900,8000,13000,484,6.09,5.35,7.02,1560],DT2:[4500,4200,5000,283,3.23,2.91,3.72,1350],CC6:[6700,6000,9000,220,4.52,4.16,4.85,1560],TE15:[8600,6900,10800,2124,5.35,4.42,6.37,1560],TE19:[10000,8500,13000,462,6.27,5.72,7.23,1560],NE11:[6000,5200,6900,319,4.88,4.04,6.93,1130],NE9:[5000,4500,5200,158,4.16,3.82,4.89,1130],CC3:[8500,7400,12500,143,7.57,6.89,8.13,1020],EW8:[4800,4300,5400,429,4.01,3.64,4.42,1240],NE13:[5000,4500,5450,272,4.18,3.72,4.45,1240],NS5:[4150,4000,4300,164,3.39,3.12,3.54,1240],EW10:[5600,4450,6300,63,4.13,3.39,4.86,1240],DT1:[4400,4200,4800,140,3.33,3.05,3.64,1350],CC7:[6000,4700,6400,274,4.61,3.99,5.39,1240],DT20:[8000,6600,10000,1002,5.32,4.61,6.26,1560],NE10:[5800,5000,6800,451,5.05,4.2,6.56,1130],CC2:[6800,6100,8000,391,5.4,4.68,7.23,1350],CC8:[4900,4300,5800,529,4.21,3.72,4.79,1130],TE4:[3800,3050,4100,15,2.86,2.66,3.11,1240],DT25:[4900,4750,5250,32,4.25,3.84,4.45,1130],EW9:[5000,4400,5600,487,4.42,3.81,5.68,1130],NE14:[3850,3600,4100,34,3.77,3.42,4.3,1020],DT27:[4800,4500,4900,11,4.92,4.8,5.21,910],DT21:[6700,6000,7700,421,5.25,4.61,6.85,1240],NS14:[4000,3800,4200,66,3.31,3.13,3.54,1240],TE23:[6750,6000,8500,397,4.44,4.1,4.77,1670],NE15:[4250,4050,4600,265,4.25,3.72,4.69,1020],DT24:[5050,4900,5400,57,4.99,4.69,5.38,1020],DT28:[4800,4500,5000,37,4.29,3.98,4.8,1130],BP2:[4200,4000,4450,204,3.47,3.23,3.72,1240],DT22:[6500,5900,7500,400,5.25,4.69,6.67,1240],NS13:[5300,5000,5800,53,5.68,5.25,6.01,910],BP3:[4200,3900,4450,122,3.59,3.28,3.91,1240],TE24:[6900,6000,7900,313,4.61,4.04,5.2,1560],NE16:[4200,4000,4500,171,4.3,3.91,4.6,1020],DT29:[5250,4200,5850,60,4.11,3.63,4.6,1130],EW7:[4900,4200,6100,216,4.34,3.64,5.74,1130],DT23:[6000,5500,6600,288,4.69,4.41,5.09,1240],TE3:[4300,4100,4400,68,3.8,3.54,3.96,1130],BP4:[4200,4000,4600,46,3.81,3.64,4.3,1130],TE25:[7000,6300,8050,835,4.93,4.32,5.37,1450],EW6:[4500,4100,4900,260,3.72,3.28,4.04,1240],NS12:[4100,3900,4400,310,3.93,3.72,4.37,1020],BP7:[4300,4000,4700,191,3.12,2.9,3.37,1350],BP5:[4500,4300,4850,88,3.56,3.3,3.88,1240],BP13:[4450,4200,4800,38,3.34,3.07,3.56,1350],DT30:[5000,4600,5500,201,4.09,3.68,4.31,1240],NE17:[4400,4100,4750,303,3.98,3.8,4.29,1130],NS9:[4200,4000,4450,72,3.63,3.44,3.72,1130],TE26:[7000,6200,8000,683,4.98,4.53,5.35,1350],BP12:[4000,3900,4600,17,3.83,3.46,3.91,1020],BP8:[4200,3800,4600,89,2.91,2.7,3.15,1450],NS11:[4100,4000,4650,108,3.91,3.72,4.15,1020],EW5:[5800,5500,6100,66,5.05,4.79,5.31,1130],BP9:[4200,4200,4300,5,2.89,2.89,3.2,1450],NS10:[4200,4000,4400,168,3.34,3.07,3.47,1240],BP11:[4000,3900,4600,17,3.83,3.46,3.91,1020],TE27:[5200,4400,6050,308,4.16,3.75,4.6,1240],BP10:[4000,3900,4450,19,3.81,3.15,3.91,1020],SW1:[4200,4000,4500,178,3.98,3.72,4.26,1020],SE1:[4150,4000,4550,108,3.64,3.31,4.15,1240],SW8:[4350,4100,4700,229,4.3,3.93,4.7,1020],SE5:[4200,4000,4500,340,4.11,3.53,4.5,1020],EW4:[4700,4250,5050,423,3.96,3.47,4.7,1240],TE28:[5500,4850,6400,340,3.53,3.19,3.98,1560],SW2:[4100,4000,4300,77,4.21,3.99,4.37,1020],SE2:[4100,4000,4300,106,4.15,3.5,4.44,1020],DT33:[4300,4150,4500,42,3.43,3.34,3.64,1240],SW7:[4000,3800,4300,73,3.72,3.31,4.01,1130],SE4:[4000,3900,4200,187,3.45,3.08,3.89,1240],PW1:[4500,4300,5050,171,4.09,3.86,4.4,1130],PE7:[4400,4200,5100,149,3.98,3.8,4.3,1130],PE1:[4300,4100,4500,130,3.86,3.72,4.02,1130],PW7:[4450,4100,4800,257,3.98,3.8,4.3,1130],SE3:[4000,3900,4000,29,3.19,3.07,3.31,1240],TE29:[5200,4500,6100,470,3.89,3.55,4.39,1350],EW3:[4500,4200,5000,338,3.94,3.45,4.58,1240],SW3:[3900,3650,4200,129,3.93,3.72,4.15,910],SW6:[3900,3700,4300,135,3.91,3.61,4.14,1020],PE6:[4200,3950,4400,134,3.83,3.65,4.04,1130],PE2:[4200,4000,4400,217,4.01,3.72,4.3,1020],PW6:[4500,4100,4850,228,4.02,3.81,4.3,1130],DT34:[4300,4000,4800,344,3.44,3.23,3.79,1240],SW5:[3900,3700,4300,157,3.91,3.61,4.1,1020],SW4:[3850,3600,4200,113,3.93,3.72,4.1,1020],PE3:[4200,4000,4400,168,4.04,3.72,4.37,1020],PE5:[4100,3900,4400,113,3.86,3.65,4.04,1020],PW5:[4700,4400,5200,124,4.23,3.89,4.5,1130],DT35:[4200,4000,4300,24,3.45,3.23,4.04,1240],PE4:[4200,4000,4400,190,4.04,3.72,4.31,1020],EW1:[4400,4100,5000,395,4.09,3.63,4.46,1130]}
+};
+
+/* ---------- basics ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const LINES = DATA.lines;
+const BYID = Object.fromEntries(DATA.stations.map(s => [s.id, s]));
+const LINECOL = { NS: "#D42E12", EW: "#009645", CG: "#009645", NE: "#9900AA", CC: "#FA9E0D", CCB: "#FA9E0D", DT: "#005EC4", TE: "#9D5B25", BP: "#748477", SKE: "#748477", SKW: "#748477", PGE: "#748477", PGW: "#748477" };
+const codeCol = c => { const p = c.replace(/[0-9]+$/, ""); return ({ NS: "#D42E12", EW: "#009645", CG: "#009645", NE: "#9900AA", CC: "#FA9E0D", DT: "#005EC4", TE: "#9D5B25" })[p] || "#748477"; };
+const fmtMin = m => (Math.round(m * 2) / 2).toString().replace(/\.0$/, "");
+const isLRT = s => s.lines.every(l => LINES[l].kind === "lrt");
+const money = v => "S$" + Number(v).toLocaleString("en-GB");
+const psfFmt = v => "S$" + v.toFixed(2);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("sgcm:" + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("sgcm:" + k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------- rent data (URA condo leases within 800 m, by bedrooms) ---------- */
+const TYPES = [["studio", "Studio (under 40 m²)", "Studio"], ["1br", "1 bedroom", "1-bed"], ["2br", "2 bedrooms", "2-bed"], ["3br", "3+ bedrooms", "3+ bed"]].filter(t => RENTS[t[0]]);
+const TLONG = Object.fromEntries(TYPES.map(t => [t[0], t[1]])), TSHORT = Object.fromEntries(TYPES.map(t => [t[0], t[2]]));
+let ptype = (() => { try { const v = JSON.parse(localStorage.getItem("sgcm:ptype")); return RENTS[v] ? v : "1br"; } catch { return "1br"; } })();
+function rentOf(s) {
+  const r = RENTS[ptype][s.id]; if (!r) return null;
+  return { rent: { value: r[0], low: r[1], high: r[2] }, n: r[3], psf: { value: r[4], low: r[5], high: r[6] }, size: r[7] };
+}
+const metric = (s, key) => rentOf(s)?.[key] || null;
+
+/* ---------- routing: fastest route from every station to the destination ---------- */
+const HOME = "CC23";
+const GRAPH = {}, WALK = {};
+const addE = (a, b, w, k) => (GRAPH[a] ||= []).push([b, w, k]);
+DATA.segs.forEach(([l, a, b, m]) => { addE(a + "|" + l, b + "|" + l, m, "ride"); addE(b + "|" + l, a + "|" + l, m, "ride"); });
+DATA.walks.forEach(([sid, l1, l2, w]) => { WALK[sid + "|" + [l1, l2].sort().join("|")] = w; addE(sid + "|" + l1, sid + "|" + l2, 0, "x"); addE(sid + "|" + l2, sid + "|" + l1, 0, "x"); });
+const walkAt = (sid, l1, l2) => WALK[sid + "|" + [l1, l2].sort().join("|")];
+const waitOf = l => LINES[l].wait;
+function computeRoutes(dest) {
+  const dist = {}, prev = {}, done = new Set();
+  BYID[dest].lines.forEach(l => { dist[dest + "|" + l] = 0; });
+  for (;;) {
+    let u = null, best = Infinity;
+    for (const k in dist) if (!done.has(k) && dist[k] < best) { best = dist[k]; u = k; }
+    if (u === null) break;
+    done.add(u);
+    const [usid, uline] = u.split("|");
+    for (const [v, w, kind] of GRAPH[u] || []) {
+      if (done.has(v)) continue;
+      const vline = v.split("|")[1];
+      const cost = kind === "ride" ? w : walkAt(usid, uline, vline) + waitOf(uline);
+      if (best + cost < (dist[v] ?? Infinity)) { dist[v] = best + cost; prev[v] = u; }
+    }
+  }
+  const isEnd = k => k.split("|")[0] === dest;
+  DATA.stations.forEach(s => {
+    if (s.id === dest) { Object.assign(s, { total: 0, ride: 0, changes: 0, w0: 0, legs: [] }); return; }
+    let start = null, tot = Infinity;
+    s.lines.forEach(l => { const k = s.id + "|" + l; if (k in dist && dist[k] + waitOf(l) < tot) { tot = dist[k] + waitOf(l); start = k; } });
+    const legs = []; let cur = start, leg = { line: start.split("|")[1], board: s.id, stops: 0, ride: 0 };
+    while (!isEnd(cur)) {
+      const nxt = prev[cur], [csid, cl] = cur.split("|"), nl = nxt.split("|")[1];
+      if (nl === cl) { leg.stops++; leg.ride += GRAPH[cur].find(e => e[0] === nxt)[1]; }
+      else { leg.alight = csid; legs.push(leg); legs.push({ xfer: csid, walk: walkAt(csid, cl, nl), wait: waitOf(nl) }); leg = { line: nl, board: csid, stops: 0, ride: 0 }; }
+      cur = nxt;
+    }
+    leg.alight = cur.split("|")[0]; legs.push(leg);
+    const L = legs.filter(l => !(l.line && l.stops === 0));
+    Object.assign(s, { total: tot, ride: L.reduce((a, l) => a + (l.ride || 0), 0), changes: L.filter(l => l.xfer).length, w0: waitOf(start.split("|")[1]), legs: L });
+  });
+  DATA.stations.sort((a, b) => a.total - b.total);
+}
+
+/* ---------- projection ---------- */
+const LAT0 = 1.35, LON0 = 103.82, K = 1000, COSL = Math.cos(LAT0 * Math.PI / 180);
+const P = (lon, lat) => [(lon - LON0) * COSL * K, -(lat - LAT0) * K];
+const UNIT_KM = 111.32 / K;
+DATA.stations.forEach(s => { [s.x, s.y] = P(s.lon, s.lat); });
+
+/* ---------- state ---------- */
+const savedDest = store.get("dest", HOME);
+const state = {
+  dest: BYID[savedDest] ? savedDest : HOME, sel: null,
+  colorBy: ["time", "rent", "psf"].includes(store.get("colorBy", "time")) ? store.get("colorBy", "time") : "time",
+  maxMin: 60, q: "", mrtOnly: false, shortOnly: false, showAll: false,
+  short: new Set(store.get("shortlist", [])), notes: store.get("notes", {})
+};
+const LIST_N = 12;
+
+/* ---------- colour scales ---------- */
+const TBANDS = [[15, "--t1", "under 15"], [25, "--t2", "15–25"], [35, "--t3", "25–35"], [45, "--t4", "35–45"], [60, "--t5", "45–60"], [Infinity, "--t6", "60+"]];
+const TOKS = ["--t1", "--t2", "--t3", "--t4", "--t5"];
+const tokenOf = m => TBANDS.find(b => m < b[0])[1];
+const SCALES = {};
+function buildScales() { ["rent", "psf"].forEach(key => {
+  const vals = DATA.stations.map(s => metric(s, key)?.value).filter(v => v != null).sort((a, b) => a - b);
+  const q = i => vals[Math.min(vals.length - 1, Math.floor(vals.length * i / 5))];
+  const cuts = [q(1), q(2), q(3), q(4)];
+  SCALES[key] = { cuts, of: v => v == null ? "--tna" : TOKS[cuts.filter(c => v >= c).length] };
+}); }
+buildScales();
+function colorToken(s) {
+  if (state.colorBy === "time") return tokenOf(effTime(s));
+  return SCALES[state.colorBy].of(metric(s, state.colorBy)?.value);
+}
+
+/* ---------- build map ---------- */
+const svg = $("#map"), gGrid = $("#gGrid"), gTracks = $("#gTracks"), gSt = $("#gStations"), gLbl = $("#gLabels");
+const xs = DATA.stations.map(s => s.x), ys = DATA.stations.map(s => s.y);
+const B = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+
+for (let lon = 103.6; lon <= 104.05; lon += 0.05) { const [x] = P(lon, 0); el("line", { x1: x, x2: x, y1: -400, y2: 400, class: "gridline" }, gGrid); }
+for (let lat = 1.2; lat <= 1.5; lat += 0.05) { const [, y] = P(0, lat); el("line", { x1: -400, x2: 400, y1: y, y2: y, class: "gridline" }, gGrid); }
+
+const DRAW = DATA.draw || Object.entries(DATA.segs.reduce((acc, [l, x, y]) => { (acc[l] ||= []).push([[BYID[x].lon, BYID[x].lat], [BYID[y].lon, BYID[y].lat]]); return acc; }, {})).map(([line, parts]) => ({ line, parts }));
+DRAW.forEach(d => {
+  const lrt = LINES[d.line].kind === "lrt";
+  d.parts.forEach(part => {
+    const pts = part.map(([lo, la]) => P(lo, la).map(n => n.toFixed(2)).join(",")).join(" ");
+    el("polyline", { points: pts, class: "track", stroke: LINECOL[d.line], "stroke-width": lrt ? 2 : 3.5 }, gTracks);
+  });
+});
+
+const ring = el("circle", { cx: 0, cy: 0, r: 1, class: "target-ring" }, gSt);
+const nodes = {};
+DATA.stations.forEach(s => {
+  const g = el("g", { class: "stn", "data-id": s.id, tabindex: "-1" }, gSt);
+  const hit = el("circle", { cx: s.x, cy: s.y, r: 1, class: "hit" }, g);
+  const dot = el("circle", { cx: s.x, cy: s.y, r: 1, class: "dot" }, g);
+  const t = el("title", {}, g);
+  const lbl = el("text", { x: s.x, y: s.y }, gLbl); lbl.textContent = s.name;
+  nodes[s.id] = { g, hit, dot, lbl, t, inter: s.lines.length > 1 };
+});
+
+/* ---------- view box, pan, zoom ---------- */
+let vb, fitW;
+function fit() { const pad = 6; vb = { x: B.x0 - pad, y: B.y0 - pad, w: B.x1 - B.x0 + 2 * pad, h: B.y1 - B.y0 + 2 * pad }; fitW = vb.w; applyVB(); }
+function pxPerUnit() { const r = svg.getBoundingClientRect(); return Math.min(r.width / vb.w, r.height / vb.h) || 1; }
+let raf = 0;
+function applyVB() { svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); cancelAnimationFrame(raf); raf = requestAnimationFrame(resize); }
+function resize() {
+  const s = pxPerUnit(), zoom = fitW / vb.w;
+  for (const id in nodes) {
+    const n = nodes[id];
+    const r = ((n.inter || id === state.dest) ? 5.5 : 4.2) * (zoom > 2 ? 1.2 : 1) / s;
+    n.dot.setAttribute("r", r); n.hit.setAttribute("r", Math.max(r, 11 / s));
+    n.dot.setAttribute("stroke-width", 1.5);
+    const show = id === state.dest || id === state.sel || state.short.has(id) || zoom >= 2.6 || (n.inter && zoom >= 1.5);
+    n.lbl.setAttribute("visibility", show ? "visible" : "hidden");
+    n.lbl.setAttribute("dx", (r + 3 / s)); n.lbl.setAttribute("dy", 3.5 / s);
+  }
+  ring.setAttribute("r", 10 / s);
+  gLbl.setAttribute("font-size", 11.5 / s); gLbl.setAttribute("stroke-width", 3 / s);
+  updateScalebar(s);
+}
+function toSvg(cx, cy) { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+function zoomAt(f, cx, cy) {
+  const nw = Math.min(Math.max(vb.w / f, 4), fitW * 1.6); f = vb.w / nw;
+  const p = cx == null ? { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 } : toSvg(cx, cy);
+  vb = { x: p.x - (p.x - vb.x) / f, y: p.y - (p.y - vb.y) / f, w: vb.w / f, h: vb.h / f }; applyVB();
+}
+svg.addEventListener("wheel", e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+$("#zIn").onclick = () => zoomAt(1.6); $("#zOut").onclick = () => zoomAt(1 / 1.6); $("#zFit").onclick = fit;
+
+const ptrs = new Map(); let downTarget = null, moved = 0, pinch = null;
+svg.addEventListener("pointerdown", e => {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); svg.setPointerCapture(e.pointerId);
+  if (ptrs.size === 1) { downTarget = e.target.closest(".stn"); moved = 0; svg.classList.add("dragging"); }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; downTarget = null; }
+});
+svg.addEventListener("pointermove", e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const prev = ptrs.get(e.pointerId), cur = { x: e.clientX, y: e.clientY };
+  ptrs.set(e.pointerId, cur);
+  if (ptrs.size === 2 && pinch) {
+    const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+    zoomAt(d / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch.d = d; return;
+  }
+  const dx = cur.x - prev.x, dy = cur.y - prev.y; moved += Math.abs(dx) + Math.abs(dy);
+  const s = pxPerUnit(); vb.x -= dx / s; vb.y -= dy / s; applyVB();
+});
+const endPtr = e => {
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+  if (ptrs.size === 0) { svg.classList.remove("dragging"); if (downTarget && moved < 6) select(downTarget.dataset.id); downTarget = null; }
+};
+svg.addEventListener("pointerup", endPtr); svg.addEventListener("pointercancel", endPtr);
+new ResizeObserver(() => resize()).observe(svg);
+
+function updateScalebar(s) {
+  const sb = $("#scalebar"); if (!sb) return;
+  const kmPerPx = UNIT_KM / s; const target = kmPerPx * 90;
+  const nice = [0.25, 0.5, 1, 2, 5, 10].find(v => v >= target * 0.6) || 10;
+  sb.querySelector("i").style.width = (nice / kmPerPx) + "px";
+  sb.querySelector("span").textContent = nice < 1 ? `${nice * 1000} m` : `${nice} km`;
+}
+
+/* ---------- painting ---------- */
+const inTime = s => state.maxMin >= 60 || effTime(s) <= state.maxMin;
+function visibleNoTime(s) {
+  if (s.id === state.dest) return true;
+  if (state.mrtOnly && isLRT(s)) return false;
+  if (state.shortOnly && !state.short.has(s.id)) return false;
+  return true;
+}
+function visible(s) {
+  if (s.id === state.dest) return true;
+  if (!inTime(s)) return false;
+  if (state.mrtOnly && isLRT(s)) return false;
+  if (state.shortOnly && !state.short.has(s.id)) return false;
+  return true;
+}
+function paint() {
+  for (const id in nodes) {
+    const s = BYID[id], n = nodes[id];
+    n.dot.setAttribute("fill", id === state.dest ? "var(--accent)" : `var(${colorToken(s)})`);
+    n.g.classList.toggle("dim", !visible(s));
+    n.g.classList.toggle("sel", id === state.sel);
+  }
+  resize(); renderLegend(); drawChart();
+}
+function renderLegend() {
+  let html;
+  if (state.colorBy === "time") {
+    html = `<div class="ttl">Minutes to ${esc(BYID[state.dest].name)}</div><div class="bands">` +
+      TBANDS.map(b => `<span class="band"><span class="sw" style="background:var(${b[1]})"></span>${b[2]}</span>`).join("") + `</div>`;
+  } else {
+    const key = state.colorBy, sc = SCALES[key], fm = key === "psf" ? psfFmt : money;
+    html = `<div class="ttl">${TSHORT[ptype]} ${key === "rent" ? "rent" : "rent per sq ft"}, median</div><div class="bands">` +
+      TOKS.map((t, i) => `<span class="band"><span class="sw" style="background:var(${t})"></span>${i === 0 ? "< " + fm(sc.cuts[0]) : i === 4 ? "≥ " + fm(sc.cuts[3]) : fm(sc.cuts[i - 1]) + "–" + fm(sc.cuts[i])}</span>`).join("") +
+      `<span class="band"><span class="sw" style="background:var(--tna)"></span>no data</span></div>`;
+  }
+  $("#legend").innerHTML = html + `<div class="scalebar" id="scalebar"><i></i><span></span></div>`;
+  updateScalebar(pxPerUnit());
+}
+
+/* ---------- panel: list view ---------- */
+function codesHTML(s) { return `<span class="codes">${s.codes.map(c => `<span class="code" style="background:${codeCol(c)}">${esc(c)}</span>`).join("")}</span>`; }
+function extraHTML(s) {
+  const r = rentOf(s); if (!r) return "";
+  return `<span class="extra">${TSHORT[ptype]} ${money(r.rent.value)}/mo · ${psfFmt(r.psf.value)} per sq ft</span>`;
+}
+function listView() {
+  const q = state.q.trim().toLowerCase();
+  const rows = DATA.stations.filter(s => s.id !== state.dest && visible(s) && (!q || s.name.toLowerCase().includes(q) || s.codes.some(c => c.toLowerCase() === q)));
+  const capped = !q && !state.showAll && rows.length > LIST_N;
+  const shown = capped ? rows.slice(0, LIST_N) : rows;
+  const p = $("#panelInner");
+  p.innerHTML = `
+    <p class="eyebrow">Closest stations</p>
+    <input id="q" class="search" type="search" placeholder="Search a station, e.g. Holland or EW21" value="${esc(state.q)}" aria-label="Search stations">
+    <div class="filters">
+      <button type="button" class="chip" id="fMrt" aria-pressed="${state.mrtOnly}">MRT only</button>
+      <button type="button" class="chip" id="fShort" aria-pressed="${state.shortOnly}">Shortlisted</button>
+    </div>
+    <ul class="list">${shown.length ? shown.map(s => `
+      <li><button type="button" data-id="${s.id}">
+        <span class="sw" style="background:var(${colorToken(s)})"></span>
+        <span class="nm"><b>${esc(s.name)}</b>${state.short.has(s.id) ? '<span class="star" aria-label="shortlisted">★</span>' : ""}${codesHTML(s)}${extraHTML(s)}</span>
+        <span class="mins">${fmtMin(effTime(s))} <small>min</small></span>
+      </button></li>`).join("") : `<li class="empty">${state.shortOnly ? "Nothing shortlisted yet." : "No stations match."}</li>`}</ul>
+    ${capped ? `<button type="button" class="more" id="more">Show all ${rows.length} stations</button>` : (state.showAll && !q && rows.length > LIST_N ? `<button type="button" class="more" id="less">Show fewer</button>` : "")}
+    ${footHTML()}`;
+  const qi = $("#q"); qi.oninput = () => { state.q = qi.value; const pos = qi.selectionStart; listView(); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); };
+  $("#fMrt").onclick = () => { state.mrtOnly = !state.mrtOnly; paint(); listView(); };
+  $("#fShort").onclick = () => { state.shortOnly = !state.shortOnly; paint(); listView(); };
+  $("#more")?.addEventListener("click", () => { state.showAll = true; listView(); });
+  $("#less")?.addEventListener("click", () => { state.showAll = false; listView(); $("#panel").scrollTop = 0; });
+  p.querySelectorAll(".list button[data-id]").forEach(b => b.onclick = () => select(b.dataset.id, true));
+}
+
+/* ---------- panel: station view ---------- */
+function bandLabel(m) { return TBANDS.find(b => m < b[0]); }
+const WALK_MAX = 15;
+function walkMin(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) * UNIT_KM * 1.25 / 4.8 * 60; }
+function effTime(s) { return s.walkBest ? Math.min(s.total, s.walkBest.tot) : s.total; }
+function walkAltHTML(s) {
+  if (s.id === state.dest) return "";
+  const useful = DATA.stations
+    .filter(t => t.id !== s.id)
+    .map(t => ({ t, w: walkMin(s, t) }))
+    .filter(a => a.w <= WALK_MAX)
+    .map(a => ({ ...a, tot: a.w + a.t.total }))
+    .filter(a => a.tot <= s.total + 5)
+    .sort((a, b) => a.tot - b.tot).slice(0, 3);
+  if (!useful.length) return "";
+  const rows = useful.map(a => {
+    const diff = a.tot - s.total, faster = diff <= -0.5;
+    const tag = faster ? `<span class="wtag good">${fmtMin(-diff)} min faster</span>` : Math.abs(diff) < 0.5 ? `<span class="wtag">same</span>` : `<span class="wtag">+${fmtMin(diff)} min</span>`;
+    const then = a.t.id === state.dest ? "walk all the way" : `then ${fmtMin(a.t.total)} min by train`;
+    return `<li><button type="button" data-id="${a.t.id}"><span class="wn"><b>${esc(a.t.name)}</b><span>${fmtMin(a.w)} min walk, ${then}</span></span><span class="wt">${fmtMin(a.tot)} min</span>${tag}</button></li>`;
+  }).join("");
+  return `<section class="box"><p class="eyebrow">Or walk to a nearby station</p><ul class="walkalt">${rows}</ul></section>`;
+}
+function routeHTML(s) {
+  if (s.id === state.dest) return `<p class="hint">This is the current destination.</p>`;
+  const items = [];
+  const first = s.legs[0];
+  items.push(`<li class="walk"><span class="rail"><span class="node" style="--c:${LINECOL[first.line]}"></span></span><span class="what"><b>Board at ${esc(s.name)}</b><span>Wait for the ${esc(LINES[first.line].name)}</span></span><span class="t">${fmtMin(s.w0)} min</span></li>`);
+  s.legs.forEach((l, i) => {
+    if (l.line) {
+      const lc = LINECOL[l.line];
+      items.push(`<li style="--c:${lc}"><span class="rail"></span><span class="what"><b style="color:${lc}">${esc(LINES[l.line].name)}</b><span>${l.stops} stop${l.stops > 1 ? "s" : ""} to ${esc(BYID[l.alight].name)}</span></span><span class="t">${fmtMin(l.ride)} min</span></li>`);
+    } else {
+      const nxt = s.legs[i + 1];
+      items.push(`<li class="walk" style="--c:${LINECOL[nxt.line]}"><span class="rail"><span class="node" style="--c:${LINECOL[nxt.line]}"></span></span><span class="what"><b>Change at ${esc(BYID[l.xfer].name)}</b><span>Walk and wait</span></span><span class="t">${fmtMin(l.walk + l.wait)} min</span></li>`);
+    }
+  });
+  items.push(`<li class="end"><span class="rail"><span class="node"></span></span><span class="what"><b>${esc(BYID[state.dest].name)}</b></span><span class="t"></span></li>`);
+  return `<ol class="route">${items.join("")}</ol>`;
+}
+function rangeBlock(s, title, o, step, fm) {
+  const have = TYPES.map(t => RENTS[t[0]][s.id]).filter(Boolean);
+  if (!have.length) return "";
+  let lo = Math.min(...have.map(r => r[o + 1])), hi = Math.max(...have.map(r => r[o + 2]));
+  const pad = Math.max((hi - lo) * 0.08, step / 2);
+  lo = Math.max(0, Math.floor((lo - pad) / step) * step); hi = Math.ceil((hi + pad) / step) * step;
+  const ticks = [lo, (lo + hi) / 2, hi].map(fm);
+  const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  const rows = TYPES.map(([k, , short]) => {
+    const r = RENTS[k][s.id], on = k === ptype;
+    if (!r) return `<li class="rr${on ? " on" : ""}"><button type="button" data-t="${k}"><span class="rt">${short}</span><span class="rbar na"></span><span class="rv na">too few leases</span></button></li>`;
+    const m = r[o], l = r[o + 1], h = r[o + 2];
+    return `<li class="rr${on ? " on" : ""}"><button type="button" data-t="${k}">
+      <span class="rt">${short}${o === 0 ? `<small>${r[3].toLocaleString("en-GB")} leases</small>` : ""}</span>
+      <span class="rbar"><i style="left:${pos(l)}%;width:${Math.max(1.5, pos(h) - pos(l))}%"></i><b style="left:${pos(m)}%"></b></span>
+      <span class="rv">${fm(m)}<small>${fm(l)}–${fm(h).replace("S$", "")}</small></span></button></li>`;
+  }).join("");
+  return `<p class="rhead">${title}</p><ul class="rrows">${rows}</ul><div class="rscale">${ticks.map(t => `<span>${t}</span>`).join("")}</div>`;
+}
+function rentHTML(s) {
+  const r = rentOf(s);
+  const n = r ? `${r.n.toLocaleString("en-GB")} ${TSHORT[ptype].toLowerCase()} leases · typical size ${r.size} sq ft` : `Too few ${TSHORT[ptype].toLowerCase()} leases nearby`;
+  return rangeBlock(s, "Monthly rent", 0, 500, v => money(v)) +
+    rangeBlock(s, "Rent per sq ft", 4, 0.5, v => psfFmt(v)) +
+    `<p class="hint">Tick: median. Bar and small figures: middle half of leases (25th–75th percentile). ${n}.</p>`;
+}
+function stationView(id) {
+  const s = BYID[id], b = bandLabel(effTime(s)), starred = state.short.has(id);
+  const p = $("#panelInner");
+  const chg = s.changes === 0 ? "No change" : s.changes === 1 ? "1 change" : `${s.changes} changes`;
+  p.innerHTML = `
+    <button type="button" class="back" id="back">← All stations</button>
+    <div class="stitle">${codesHTML(s)}<h2>${esc(s.name)}</h2></div>
+    ${s.id === state.dest ? "" : `<div class="headline"><span class="big">${fmtMin(s.total)}</span><span class="unit">min to ${esc(BYID[state.dest].name)}</span>
+      <span class="meta">${fmtMin(s.ride)} min on trains · ${chg}</span></div>
+    <span class="bandpill"><span class="sw" style="background:var(${b[1]})"></span>${b[2]} min${s.walkBest && bandLabel(s.total) !== b ? " (walking to " + esc(BYID[s.walkBest.id].name) + ")" : ""}</span>`}
+    <div class="row">${s.id === state.dest
+      ? (s.id === HOME ? "" : `<button type="button" class="btn" id="mkHome">Back to one-north</button>`)
+      : `<button type="button" class="btn" id="mkDest">Make ${esc(s.name)} the destination</button>`}</div>
+    <section class="box"><p class="eyebrow">Route</p>${routeHTML(s)}</section>
+    ${walkAltHTML(s)}
+    <section class="box"><p class="eyebrow">Rent within 800 m</p>${rentHTML(s)}</section>
+    <section class="box"><p class="eyebrow">Your notes</p>
+      <div class="row"><button type="button" class="btn" id="star" aria-pressed="${starred}">${starred ? "★ Shortlisted" : "☆ Add to shortlist"}</button><span class="savestate" id="saveState"></span></div>
+      <textarea id="note" aria-label="Notes" placeholder="Notes stay in this browser only">${esc(state.notes[id] || "")}</textarea>
+    </section>
+    ${footHTML()}`;
+  $("#back").onclick = () => select(null);
+  p.querySelectorAll(".rr button[data-t]").forEach(b => b.onclick = () => { pt.value = b.dataset.t; pt.onchange(); });
+  p.querySelectorAll(".walkalt button[data-id]").forEach(b => b.onclick = () => select(b.dataset.id, true));
+  $("#mkDest")?.addEventListener("click", () => setDest(id));
+  $("#mkHome")?.addEventListener("click", () => setDest(HOME));
+  $("#star").onclick = () => {
+    state.short.has(id) ? state.short.delete(id) : state.short.add(id);
+    store.set("shortlist", [...state.short]); paint(); stationView(id);
+  };
+  const ta = $("#note"); let tmr;
+  ta.oninput = () => {
+    clearTimeout(tmr);
+    tmr = setTimeout(() => {
+      if (ta.value.trim()) state.notes[id] = ta.value; else delete state.notes[id];
+      store.set("notes", state.notes); $("#saveState").textContent = "Saved";
+    }, 600);
+  };
+}
+function footHTML() {
+  return `<p class="foot">Estimated times: about 2¼ min between MRT stations (1½ on LRT), plus waits and changes. Rents: signed condo and executive condo leases within 800 m, Jul 2025 – Jun 2026. HDB flats and landed houses are not included, so HDB-heavy areas often have too few leases.</p>
+  <p class="foot">Contains information from URA private residential rental contracts accessed on 3 December 2026 from <a href="https://eservice.ura.gov.sg/maps/api/" target="_blank" rel="noopener">URA</a>, made available under the terms of the <a href="https://data.gov.sg/open-data-licence" target="_blank" rel="noopener">Singapore Open Data Licence v1.0</a>. Not affiliated with or endorsed by URA. Journey times and rent figures are estimates, provided as is without warranty; check before you rely on them. Station locations: <a href="https://github.com/cheeaun/sgraildata" target="_blank" rel="noopener">sgraildata</a>.</p>`;
+}
+
+/* ---------- selection ---------- */
+function select(id, pan) {
+  state.sel = id; paint();
+  if (id) {
+    stationView(id);
+    if (pan) { const s = BYID[id]; if (s.x < vb.x || s.x > vb.x + vb.w || s.y < vb.y || s.y > vb.y + vb.h) { vb.x = s.x - vb.w / 2; vb.y = s.y - vb.h / 2; applyVB(); } }
+  } else listView();
+  $("#panel").scrollTop = 0;
+}
+
+/* ---------- controls ---------- */
+$("#goHome").onclick = () => { state.q = ""; state.showAll = false; if (view === "chart") setView("map"); fit(); select(null); };
+const mm = $("#maxMin");
+function setMax(v) {
+  state.maxMin = v; const txt = v >= 60 ? "any time" : `${v} min`;
+  mm.value = v; $("#maxMin2").value = v; $("#maxOut").textContent = txt; $("#maxOut2").textContent = txt;
+  paint(); if (!state.sel) listView();
+}
+mm.oninput = () => setMax(+mm.value);
+$("#maxMin2").oninput = e => setMax(+e.target.value);
+const cb = $("#colorBy"); cb.value = state.colorBy;
+cb.onchange = () => { state.colorBy = cb.value; store.set("colorBy", cb.value); paint(); state.sel ? stationView(state.sel) : listView(); };
+
+const pt = $("#ptype");
+pt.innerHTML = TYPES.map(t => `<option value="${t[0]}">${t[1]}</option>`).join(""); pt.value = ptype;
+pt.closest("label").hidden = TYPES.length < 2;
+pt.onchange = () => { ptype = pt.value; store.set("ptype", ptype); buildScales(); paint(); state.sel ? stationView(state.sel) : listView(); };
+
+/* ---------- commute vs rent chart ---------- */
+let view = store.get("view", "map") === "chart" ? "chart" : "map";
+let budget = +store.get("budget", 3500) || 3500;
+let yKey = store.get("yKey", "rent") === "psf" ? "psf" : "rent";
+function setView(v) {
+  view = v; store.set("view", v);
+  $("#vMap").setAttribute("aria-pressed", v === "map"); $("#vChart").setAttribute("aria-pressed", v === "chart");
+  $("#chart").hidden = v !== "chart";
+  ["#map", ".zoom", "#legend"].forEach(sel => { $(sel).style.visibility = v === "chart" ? "hidden" : ""; });
+  drawChart();
+}
+$("#vMap").onclick = () => setView("map"); $("#vChart").onclick = () => setView("chart");
+const yk = $("#yKey"); yk.value = yKey;
+yk.onchange = () => { yKey = yk.value; store.set("yKey", yKey); $("#budget").closest("label").hidden = yKey !== "rent"; drawChart(); };
+$("#budget").closest("label").hidden = yKey !== "rent";
+const bud = $("#budget"); bud.value = budget;
+bud.oninput = () => { const v = +bud.value; if (v >= 1000) { budget = v; store.set("budget", v); drawChart(); } };
+function drawChart() {
+  if (view !== "chart") return;
+  const svgc = $("#chartSvg"), note = $("#chartNote");
+  svgc.innerHTML = "";
+  const cand = DATA.stations.filter(s => s.id !== state.dest && visibleNoTime(s));
+  const all = cand.filter(s => metric(s, yKey)).map(s => { const m = metric(s, yKey); return { s, t: effTime(s), r: m.value, lo: m.low, hi: m.high, out: !inTime(s) }; });
+  const pts = all.filter(p => !p.out);
+  const missing = cand.filter(inTime).length - pts.length;
+  if (!all.length) { note.textContent = "No stations match the current filters."; drawMatches(); return; }
+  const box = svgc.getBoundingClientRect(), W = Math.max(300, box.width), H = Math.max(220, box.height);
+  svgc.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const m = { l: 80, r: 18, t: 12, b: 42 };
+  const tMax = Math.max(10, Math.ceil(Math.max(...all.map(p => p.t)) / 10) * 10);
+  const lim = state.maxMin >= 60 ? tMax : Math.min(state.maxMin, tMax);
+  const psf = yKey === "psf", fm = v => psf ? "S$" + (Number.isInteger(v) ? v : v.toFixed(2)) : money(v);
+  const showBudget = !psf;
+  const rLo = Math.min(...all.map(p => p.lo), showBudget ? budget : Infinity), rHi = Math.max(...all.map(p => p.hi));
+  const stepR = psf ? 1 : rHi - rLo > 3500 ? 1000 : 500;
+  const rMin = Math.floor(rLo / stepR) * stepR, rMax = Math.ceil(rHi / stepR) * stepR;
+  const X = t => m.l + t / tMax * (W - m.l - m.r), Y = v => H - m.b - (v - rMin) / (rMax - rMin) * (H - m.t - m.b);
+  const mk = (tag, attrs, parent = svgc) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  if (showBudget && budget > rMin) {
+    const yb = Y(Math.min(budget, rMax)), hb = Y(rMin) - yb;
+    mk("rect", { x: m.l, y: yb, width: X(lim) - m.l, height: hb, class: "cg-budget" });
+    if (lim < tMax) mk("rect", { x: X(lim), y: yb, width: W - m.r - X(lim), height: hb, class: "cg-excl" });
+  }
+  if (lim < tMax) {
+    mk("line", { x1: X(lim), x2: X(lim), y1: m.t, y2: H - m.b, class: "cg-limline" });
+    mk("text", { x: X(lim) + 4, y: m.t + 12, class: "cg-axis" }).textContent = `max ${lim} min`;
+  }
+  for (let v = rMin; v <= rMax; v += stepR) { mk("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: "cg-grid" }); mk("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end", class: "cg-axis" }).textContent = fm(v); }
+  for (let t = 0; t <= tMax; t += 10) { mk("line", { x1: X(t), x2: X(t), y1: m.t, y2: H - m.b, class: "cg-grid" }); mk("text", { x: X(t), y: H - m.b + 16, "text-anchor": "middle", class: "cg-axis" }).textContent = t; }
+  mk("text", { x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle", class: "cg-title" }).textContent = `Minutes to ${BYID[state.dest].name}`;
+  const yt = mk("text", { x: 11, y: (m.t + H - m.b) / 2, "text-anchor": "middle", class: "cg-title", transform: `rotate(-90 11 ${(m.t + H - m.b) / 2})` });
+  yt.textContent = `${TSHORT[ptype]} ${psf ? "rent per sq ft" : "rent"}, median`;
+  if (showBudget && budget > rMin && budget < rMax) {
+    mk("line", { x1: m.l, x2: W - m.r, y1: Y(budget), y2: Y(budget), class: "cg-budgetline" });
+    mk("text", { x: W - m.r - 4, y: Y(budget) - 5, "text-anchor": "end", class: "cg-axis" }).textContent = `Budget ${money(budget)}`;
+  }
+  // best-value line: no other shown station is both faster and cheaper
+  const front = []; let best = Infinity;
+  [...pts].sort((a, b) => a.t - b.t || a.r - b.r).forEach(p => { if (p.r < best) { front.push(p); best = p.r; } });
+  const fset = new Set(front.map(p => p.s.id));
+  if (front.length > 1) mk("path", { class: "cg-front", d: front.map((p, i) => i ? `H${X(p.t).toFixed(1)}V${Y(p.r).toFixed(1)}` : `M${X(p.t).toFixed(1)},${Y(p.r).toFixed(1)}`).join("") });
+  const order = [...all].sort((a, b) => (b.out - a.out)).sort((a, b) => (fset.has(a.s.id) - fset.has(b.s.id)) || (a.s.id === state.sel) - (b.s.id === state.sel));
+  for (const p of order) {
+    const col = `var(${tokenOf(p.t)})`;
+    const g = mk("g", { class: "cg-dot" + (p.out ? " out" : "") + (fset.has(p.s.id) ? " front" : "") + (p.s.id === state.sel ? " sel" : ""), "data-id": p.s.id, tabindex: "0", role: "button", "aria-label": `${p.s.name}, ${fmtMin(p.t)} minutes, median ${fm(p.r)}` });
+    mk("line", { x1: X(p.t), x2: X(p.t), y1: Y(p.lo), y2: Y(p.hi), stroke: col }, g);
+    mk("circle", { cx: X(p.t), cy: Y(p.r), r: 12, fill: "transparent" }, g);
+    mk("circle", { cx: X(p.t), cy: Y(p.r), r: fset.has(p.s.id) ? 6 : 4.5, fill: col, class: "d" }, g);
+    mk("title", {}, g).textContent = `${p.s.name} · ${fmtMin(p.t)} min · ${fm(p.lo)}–${fm(p.hi)}${psf ? " per sq ft" : ""} (median ${fm(p.r)})`;
+    g.addEventListener("click", () => select(p.s.id));
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(p.s.id); } });
+  }
+  const placed = [];
+  for (const p of pts) {
+    if (!(fset.has(p.s.id) || p.s.id === state.sel || state.short.has(p.s.id))) continue;
+    const x = X(p.t), y = Y(p.r), w = p.s.name.length * 6.3 + 6;
+    const right = x + 9 + w < W - m.r;
+    let ly = y + 4;
+    const hit = () => placed.some(b => Math.abs(b.y - ly) < 12 && (right ? x + 9 : x - 9 - w) < b.x2 && (right ? x + 9 + w : x - 9) > b.x1);
+    for (const dy of [0, -12, 12, -24, 24]) { ly = y + 4 + dy; if (!hit()) break; }
+    if (hit()) continue;
+    placed.push({ y: ly, x1: right ? x + 9 : x - 9 - w, x2: right ? x + 9 + w : x - 9 });
+    mk("text", { x: right ? x + 9 : x - 9, y: ly, "text-anchor": right ? "start" : "end", class: "cg-lbl" }).textContent = p.s.name;
+  }
+  const under = pts.filter(p => p.r <= budget).length;
+  drawMatches();
+  note.textContent = `${pts.length} stations` + (showBudget ? ` · ${under} within budget` : "") + ` · dotted line: best value (nothing faster and cheaper) · bars: middle half of leases` + (missing ? ` · ${missing} without data` : "");
+}
+function drawMatches() {
+  const box = $("#matches");
+  const lim = state.maxMin >= 60 ? "any commute" : `up to ${state.maxMin} min`;
+  const L = DATA.stations.filter(s => s.id !== state.dest && visible(s) && RENTS[ptype][s.id] && RENTS[ptype][s.id][1] <= budget)
+    .sort((a, b) => effTime(a) - effTime(b));
+  $("#matchSum").innerHTML = `<b>${L.length} station${L.length === 1 ? "" : "s"}</b> where at least a quarter of ${TSHORT[ptype].toLowerCase()} leases are within ${money(budget)} · ${lim}`;
+  box.innerHTML =
+    (L.length ? `<ul class="mlist">${L.map(s => { const r = RENTS[ptype][s.id]; return `<li><button type="button" data-id="${s.id}"><b>${esc(s.name)}</b><span>${fmtMin(effTime(s))} min · from ${money(r[1])} · median ${money(r[0])}</span></button></li>`; }).join("")}</ul>` : `<p class="hint">None. Try a higher budget or a longer commute.</p>`);
+  box.querySelectorAll("button[data-id]").forEach(b => b.onclick = () => select(b.dataset.id, true));
+}
+new ResizeObserver(() => drawChart()).observe($("#chart"));
+
+/* ---------- destination ---------- */
+function setDest(id) {
+  state.dest = id; store.set("dest", id);
+  computeRoutes(id);
+  DATA.stations.forEach(s => {
+    s.walkBest = null;
+    if (s.id === id) return;
+    for (const t of DATA.stations) {
+      if (t.id === s.id) continue;
+      const w = walkMin(s, t); if (w > WALK_MAX) continue;
+      const tot = w + t.total;
+      if (tot < s.total - 0.5 && (!s.walkBest || tot < s.walkBest.tot)) s.walkBest = { id: t.id, w, tot };
+    }
+  });
+  DATA.stations.sort((a, b) => effTime(a) - effTime(b));
+  const d = BYID[id];
+  $("#destName").textContent = d.name;
+  $("#destSub").textContent = d.codes.join(" · ");
+  $("#dest").value = id;
+  document.title = `Commute to ${d.name} · Singapore MRT & rent map`;
+  ring.setAttribute("cx", d.x); ring.setAttribute("cy", d.y);
+  [...DATA.stations].reverse().forEach(s => {
+    const n = nodes[s.id]; gSt.appendChild(n.g);
+    n.t.textContent = s.id === id ? `${s.name} · destination` : `${s.name} · ${fmtMin(s.total)} min` + (s.walkBest ? `, or ${fmtMin(s.walkBest.tot)} min walking ${fmtMin(s.walkBest.w)} min to ${BYID[s.walkBest.id].name}` : "");
+    n.lbl.setAttribute("class", s.id === id ? "target" : "");
+  });
+  gSt.appendChild(ring);
+  paint();
+  state.sel && state.sel !== id ? stationView(state.sel) : select(null);
+}
+(() => {
+  const sel = $("#dest");
+  const byName = [...DATA.stations].sort((a, b) => a.name.localeCompare(b.name));
+  sel.innerHTML = byName.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+  sel.onchange = () => setDest(sel.value);
+})();
+
+/* ---------- boot ---------- */
+fit(); setDest(state.dest); setView(view);
+</script>
+</body>
+</html>
