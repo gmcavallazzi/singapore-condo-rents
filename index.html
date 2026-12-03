@@ -549,7 +549,7 @@ DRAW.forEach(d => {
   const lrt = LINES[d.line].kind === "lrt";
   d.parts.forEach(part => {
     const pts = part.map(([lo, la]) => P(lo, la).map(n => n.toFixed(2)).join(",")).join(" ");
-    el("polyline", { points: pts, class: "track", stroke: LINECOL[d.line], "stroke-width": lrt ? 2 : 3.5 }, gTracks);
+    el("polyline", { points: pts, class: "track", stroke: LINECOL[d.line], "stroke-width": lrt ? 3.5 : 5.5 }, gTracks);
   });
 });
 
@@ -574,15 +574,15 @@ function resize() {
   const s = pxPerUnit(), zoom = fitW / vb.w;
   for (const id in nodes) {
     const n = nodes[id];
-    const r = ((n.inter || id === state.dest) ? 5.5 : 4.2) * (zoom > 2 ? 1.2 : 1) / s;
+    const r = ((n.inter || id === state.dest) ? 6.8 : 5.2) * (zoom > 2 ? 1.2 : 1) / s;
     n.dot.setAttribute("r", r); n.hit.setAttribute("r", Math.max(r, 11 / s));
     n.dot.setAttribute("stroke-width", 1.5);
     const show = id === state.dest || id === state.sel || state.short.has(id) || zoom >= 2.6 || (n.inter && zoom >= 1.5);
     n.lbl.setAttribute("visibility", show ? "visible" : "hidden");
-    n.lbl.setAttribute("dx", (r + 3 / s)); n.lbl.setAttribute("dy", 3.5 / s);
+    n.lbl.setAttribute("dx", (r + 3 / s)); n.lbl.setAttribute("dy", 4.2 / s);
   }
-  ring.setAttribute("r", 10 / s);
-  gLbl.setAttribute("font-size", 11.5 / s); gLbl.setAttribute("stroke-width", 3 / s);
+  ring.setAttribute("r", 12 / s);
+  gLbl.setAttribute("font-size", 13.5 / s); gLbl.setAttribute("stroke-width", 3.5 / s);
   updateScalebar(s);
 }
 function toSvg(cx, cy) { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); }
