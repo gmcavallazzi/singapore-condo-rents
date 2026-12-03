@@ -303,6 +303,10 @@ header.side .seg button + button { border-left: 0; }
 .chartbar select, .chartbar input[type=number] { height: 40px; padding: 0 12px; font-size: 16px; border-radius: 10px; }
 .chartbar input[type=number] { width: 7em; }
 .matches summary { font-size: 15px; }
+.linekey { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 14px; display: grid; gap: 6px; font-size: 14px; color: var(--ink); pointer-events: none; }
+.linekey .lk { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.linekey i { width: 22px; height: 5px; border-radius: 3px; flex: none; }
+@media (max-width: 820px) { .linekey { grid-template-columns: repeat(2, auto); gap: 4px 12px; font-size: 12.5px; padding: 8px 10px; } .linekey i { width: 16px; } }
 </style>
 </head>
 <body>
@@ -347,6 +351,7 @@ header.side .seg button + button { border-left: 0; }
       <button id="zFit" type="button" aria-label="Show whole network" title="Show whole network">⤢</button>
     </div>
     <div class="legend" id="legend"></div>
+    <div class="linekey" id="lineKey" aria-label="Rail lines"></div>
     <div class="chart" id="chart" hidden>
       <div class="chartbar">
         <label class="ctl" for="yKey">Show on chart
@@ -841,7 +846,7 @@ function setView(v) {
   view = v; store.set("view", v);
   $("#vMap").setAttribute("aria-pressed", v === "map"); $("#vChart").setAttribute("aria-pressed", v === "chart");
   $("#chart").hidden = v !== "chart";
-  ["#map", ".zoom", "#legend"].forEach(sel => { $(sel).style.visibility = v === "chart" ? "hidden" : ""; });
+  ["#map", ".zoom", "#legend", "#lineKey"].forEach(sel => { $(sel).style.visibility = v === "chart" ? "hidden" : ""; });
   drawChart();
 }
 $("#vMap").onclick = () => setView("map"); $("#vChart").onclick = () => setView("chart");
@@ -966,6 +971,12 @@ function setDest(id) {
   const byName = [...DATA.stations].sort((a, b) => a.name.localeCompare(b.name));
   sel.innerHTML = byName.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
   sel.onchange = () => setDest(sel.value);
+})();
+
+/* ---------- line key ---------- */
+(() => {
+  const keys = [["NS","North South"],["EW","East West"],["NE","North East"],["CC","Circle"],["DT","Downtown"],["TE","Thomson-East Coast"],["BP","LRT"]];
+  $("#lineKey").innerHTML = keys.map(([k, n]) => `<span class="lk"><i style="background:${LINES[k].color}"></i>${n}</span>`).join("");
 })();
 
 /* ---------- boot ---------- */
