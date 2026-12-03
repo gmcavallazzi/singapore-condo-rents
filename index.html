@@ -319,6 +319,18 @@ header.side .seg button + button { border-left: 0; }
 .actions .btn { justify-content: center; text-align: center; height: 44px; font-size: 15.5px; width: 100%; }
 .actions .btn:only-child { grid-column: 1 / -1; }
 .eyebrow .savestate { text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 6px; }
+/* compact controls */
+header.side { gap: 12px; padding: 18px 24px 16px; }
+.brand { font-size: 26px; }
+.homebtn { height: 36px; font-size: 14.5px; padding: 0 12px; }
+header.side .seg { padding: 3px; }
+header.side .seg button { height: 36px; font-size: 15px; }
+.controls { gap: 10px 12px; }
+.controls .ctl { gap: 4px; }
+.controls .ctl .lab { font-size: 12px; }
+.controls .ctl select { height: 40px; font-size: 15.5px; }
+.controls .rangebox { height: 40px; }
+.controls .ctl output { font-size: 15.5px; }
 </style>
 </head>
 <body>
@@ -334,20 +346,20 @@ header.side .seg button + button { border-left: 0; }
     </div>
     <div class="controls">
       <label class="ctl" for="dest"><span class="lab">Commute to</span>
-        <select id="dest"></select>
+        <select id="dest" autocomplete="off"></select>
       </label>
       <label class="ctl" for="ptype"><span class="lab">Flat</span>
-        <select id="ptype"></select>
+        <select id="ptype" autocomplete="off"></select>
       </label>
       <label class="ctl" for="colorBy"><span class="lab">Colour map by</span>
-        <select id="colorBy">
+        <select id="colorBy" autocomplete="off">
           <option value="time">Journey time</option>
           <option value="rent">Rent</option>
           <option value="psf">Rent per sq ft</option>
         </select>
       </label>
       <label class="ctl" for="maxMin"><span class="lab">Max commute</span>
-        <span class="rangebox"><input id="maxMin" type="range" min="10" max="60" step="5" value="60">
+        <span class="rangebox"><input id="maxMin" autocomplete="off" type="range" min="10" max="60" step="5" value="60">
         <output id="maxOut" for="maxMin">any time</output></span>
       </label>
     </div>
@@ -367,13 +379,13 @@ header.side .seg button + button { border-left: 0; }
     <div class="chart" id="chart" hidden>
       <div class="chartbar">
         <label class="ctl" for="yKey">Show on chart
-          <select id="yKey"><option value="rent">Rent</option><option value="psf">Rent per sq ft</option></select>
+          <select id="yKey" autocomplete="off"><option value="rent">Rent</option><option value="psf">Rent per sq ft</option></select>
         </label>
         <label class="ctl" for="budget">Budget S$
-          <input id="budget" type="number" min="1000" max="20000" step="100" value="3500" inputmode="numeric">
+          <input id="budget" autocomplete="off" type="number" min="1000" max="20000" step="100" value="3500" inputmode="numeric">
         </label>
         <label class="ctl" for="maxMin2" hidden>Max commute
-          <input id="maxMin2" type="range" min="10" max="60" step="5" value="60">
+          <input id="maxMin2" autocomplete="off" type="range" min="10" max="60" step="5" value="60">
           <output id="maxOut2" for="maxMin2">any time</output>
         </label>
       </div>
@@ -993,6 +1005,7 @@ function setDest(id) {
 })();
 
 /* ---------- boot ---------- */
+mm.value = $("#maxMin2").value = state.maxMin;
 fit(); setDest(state.dest); setView(view);
 </script>
 </body>
