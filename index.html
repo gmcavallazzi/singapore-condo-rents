@@ -307,6 +307,7 @@ header.side .seg button + button { border-left: 0; }
 .linekey .lk { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .linekey i { width: 22px; height: 5px; border-radius: 3px; flex: none; }
 @media (max-width: 820px) { .linekey { grid-template-columns: repeat(2, auto); gap: 4px 12px; font-size: 12.5px; padding: 8px 10px; } .linekey i { width: 16px; } }
+.empty { display: grid; gap: 12px; padding: 16px 0; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -689,13 +690,14 @@ function listView() {
         <span class="sw" style="background:var(${colorToken(s)})"></span>
         <span class="nm"><b>${esc(s.name)}</b>${state.short.has(s.id) ? '<span class="star" aria-label="shortlisted">★</span>' : ""}${codesHTML(s)}${extraHTML(s)}</span>
         <span class="mins">${fmtMin(effTime(s))} <small>min</small></span>
-      </button></li>`).join("") : `<li class="empty">${state.shortOnly ? "Nothing shortlisted yet." : "No stations match."}</li>`}</ul>
+      </button></li>`).join("") : `<li class="empty">${state.shortOnly ? "Nothing shortlisted yet." : (q && BYID[state.dest].name.toLowerCase().includes(q) ? `${esc(BYID[state.dest].name)} is your destination.` : "No stations match.")}${q ? ' <button type="button" class="more" id="clearQ">Clear search</button>' : ""}</li>`}</ul>
     ${capped ? `<button type="button" class="more" id="more">Show all ${rows.length} stations</button>` : (state.showAll && !q && rows.length > LIST_N ? `<button type="button" class="more" id="less">Show fewer</button>` : "")}
     ${footHTML()}`;
   const qi = $("#q"); qi.oninput = () => { state.q = qi.value; const pos = qi.selectionStart; listView(); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); };
   $("#fMrt").onclick = () => { state.mrtOnly = !state.mrtOnly; paint(); listView(); };
   $("#fShort").onclick = () => { state.shortOnly = !state.shortOnly; paint(); listView(); };
   $("#more")?.addEventListener("click", () => { state.showAll = true; listView(); });
+  $("#clearQ")?.addEventListener("click", () => { state.q = ""; listView(); });
   $("#less")?.addEventListener("click", () => { state.showAll = false; listView(); $("#panel").scrollTop = 0; });
   p.querySelectorAll(".list button[data-id]").forEach(b => b.onclick = () => select(b.dataset.id, true));
 }
@@ -940,6 +942,7 @@ new ResizeObserver(() => drawChart()).observe($("#chart"));
 
 /* ---------- destination ---------- */
 function setDest(id) {
+  if (state.dest !== id) { state.q = ""; state.showAll = false; }
   state.dest = id; store.set("dest", id);
   computeRoutes(id);
   DATA.stations.forEach(s => {
