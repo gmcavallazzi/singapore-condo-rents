@@ -248,42 +248,74 @@ details ul { padding-left: 18px; display: grid; gap: 4px; }
 .mlist span { display: block; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chartbar input[type=range] { width: 110px; accent-color: var(--accent); }
 .foot + .foot { border-top: 0; padding-top: 0; }
-/* top bar */
-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-block: 14px 16px; }
-.topline { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
-.brand { margin: 0; font-family: var(--display); font-stretch: 112%; font-weight: 800; font-size: 24px; letter-spacing: -0.015em; line-height: 1.1; display: flex; align-items: center; gap: 10px; min-width: 0; }
-.brand .flag { font-size: 26px; line-height: 1; }
-.homebtn { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border: 1px solid var(--rule); background: var(--bg); border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 15px; color: var(--ink); }
+/* layout: side column (title, controls, list) + full-height map */
+body { font-size: 15.5px; }
+.app { grid-template-columns: 460px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "head map" "panel map"; }
+header.side { grid-area: head; grid-column: auto; display: grid; gap: 14px; padding: 22px 24px 20px; border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule); background: var(--surface); }
+.mapwrap { grid-area: map; }
+aside#panel { grid-area: panel; border-left: 0; border-right: 1px solid var(--rule); }
+.pad { padding: 18px 24px 28px; }
+.titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.brand { margin: 0; font-family: var(--display); font-stretch: 112%; font-weight: 800; font-size: 28px; letter-spacing: -0.02em; line-height: 1.08; display: flex; align-items: flex-start; gap: 12px; text-wrap: balance; }
+.brand .flag { font-size: 30px; line-height: 1; margin-top: 1px; }
+.tagline { margin: -4px 0 2px; color: var(--muted); font-size: 15.5px; line-height: 1.4; }
+.homebtn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--rule); background: var(--bg); border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 15px; color: var(--ink); }
 .homebtn:hover { border-color: var(--muted); }
-.topline .seg { margin-left: auto; border-radius: 10px; background: var(--bg); padding: 3px; gap: 3px; border: 1px solid var(--rule); }
-.topline .seg button { height: 34px; padding: 0 16px; border-radius: 8px; font-size: 15px; font-weight: 600; }
-.topline .seg button + button { border-left: 0; }
-.controls { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 12px 16px; margin-left: 0; }
-.controls .ctl { flex-direction: column; align-items: stretch; gap: 5px; color: var(--muted); }
-.controls .ctl .lab { font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.controls .ctl select { height: 40px; min-width: 170px; padding: 0 12px; font-size: 15px; border-radius: 10px; background: var(--bg); cursor: pointer; }
-.controls .rangebox { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 10px; background: var(--bg); }
-.controls .ctl input[type=range] { width: 150px; }
-.controls .ctl output { font-size: 15px; }
+header.side .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; background: var(--bg); padding: 4px; gap: 4px; border: 1px solid var(--rule); }
+header.side .seg button { height: 42px; border-radius: 9px; font-size: 16px; font-weight: 600; padding: 0 10px; }
+header.side .seg button + button { border-left: 0; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 0; }
+.controls .ctl { flex-direction: column; align-items: stretch; gap: 6px; color: var(--muted); min-width: 0; }
+.controls .ctl .lab { font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.controls .ctl select { width: 100%; height: 46px; padding: 0 12px; font-size: 16px; border-radius: 10px; background: var(--bg); cursor: pointer; }
+.controls .rangebox { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--bg); }
+.controls .ctl input[type=range] { flex: 1; width: auto; min-width: 0; }
+.controls .ctl output { font-size: 16px; min-width: 4.6em; text-align: right; }
+.legend { font-size: 13.5px; padding: 10px 12px; }
+.legend .ttl { font-size: 12px; }
+.chartbar .ctl, .chartnote { font-size: 14.5px; }
+@media (max-width: 1100px) { .app { grid-template-columns: 400px minmax(0, 1fr); } .brand { font-size: 24px; } }
 @media (max-width: 820px) {
-  .brand { font-size: 20px; }
-  .topline .seg { margin-left: 0; }
-  .controls .ctl { flex: 1 1 150px; }
-  .controls .ctl select { min-width: 0; width: 100%; }
-  .controls .ctl input[type=range] { flex: 1; width: auto; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 62vh auto; grid-template-areas: "head" "map" "panel"; }
+  header.side, aside#panel { border-right: 0; }
+  header.side { padding: 16px; }
+  .pad { padding: 16px; }
+  .brand { font-size: 22px; }
 }
+/* larger type throughout the side column */
+.eyebrow { font-size: 12.5px; }
+.search { padding: 11px 14px; font-size: 16px; border-radius: 10px; }
+.chip { padding: 6px 14px; font-size: 14px; }
+.list li button { padding: 11px 4px; gap: 12px; }
+.list .nm b { font-size: 16.5px; }
+.list .mins { font-size: 18px; }
+.list .extra { font-size: 13.5px; }
+.code { font-size: 11.5px; padding: 3px 6px; }
+.back { font-size: 15px; }
+.headline .meta, details p, details ul { font-size: 14.5px; }
+.route .what span, .route .t, .hint, .walkalt .wn span { font-size: 14px; }
+.wtag, .pmeta, .bandpill { font-size: 13px; }
+.chartnote { font-size: 14px; }
+.cg-axis { font-size: 13px; } .cg-title { font-size: 13.5px; } .cg-lbl { font-size: 12.5px; }
+.foot { font-size: 13px; }
+.chartbar { gap: 10px 20px; padding-bottom: 4px; }
+.chartbar .ctl { font-size: 15px; gap: 10px; }
+.chartbar select, .chartbar input[type=number] { height: 40px; padding: 0 12px; font-size: 16px; border-radius: 10px; }
+.chartbar input[type=number] { width: 7em; }
+.matches summary { font-size: 15px; }
 </style>
 </head>
 <body>
 <div class="app">
-  <header>
-    <div class="topline">
+  <header class="side">
+    <div class="titlerow">
+      <h1 class="brand"><span class="flag" aria-hidden="true">🇸🇬</span><span>Singapore Rent &amp; MRT Map</span></h1>
       <button type="button" class="homebtn" id="goHome" title="Back to all stations" aria-label="Back to all stations">⌂ <span>Home</span></button>
-      <h1 class="brand"><span class="flag" aria-hidden="true">🇸🇬</span> Singapore Rent &amp; MRT Map</h1>
-      <div class="seg" role="group" aria-label="View">
-        <button type="button" id="vMap" aria-pressed="true">Map</button>
-        <button type="button" id="vChart" aria-pressed="false">Commute vs rent</button>
-      </div>
+    </div>
+    <p class="tagline">How long the train takes, and what condos cost near every station.</p>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="vMap" aria-pressed="true">Map</button>
+      <button type="button" id="vChart" aria-pressed="false">Commute vs rent</button>
     </div>
     <div class="controls">
       <label class="ctl" for="dest"><span class="lab">Commute to</span>
@@ -292,7 +324,7 @@ header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; paddin
       <label class="ctl" for="ptype"><span class="lab">Flat</span>
         <select id="ptype"></select>
       </label>
-      <label class="ctl" for="colorBy"><span class="lab">Colour by</span>
+      <label class="ctl" for="colorBy"><span class="lab">Colour map by</span>
         <select id="colorBy">
           <option value="time">Journey time</option>
           <option value="rent">Rent</option>
@@ -318,13 +350,13 @@ header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; paddin
     <div class="legend" id="legend"></div>
     <div class="chart" id="chart" hidden>
       <div class="chartbar">
-        <label class="ctl" for="yKey">Show
+        <label class="ctl" for="yKey">Show on chart
           <select id="yKey"><option value="rent">Rent</option><option value="psf">Rent per sq ft</option></select>
         </label>
         <label class="ctl" for="budget">Budget S$
           <input id="budget" type="number" min="1000" max="20000" step="100" value="3500" inputmode="numeric">
         </label>
-        <label class="ctl" for="maxMin2">Max commute
+        <label class="ctl" for="maxMin2" hidden>Max commute
           <input id="maxMin2" type="range" min="10" max="60" step="5" value="60">
           <output id="maxOut2" for="maxMin2">any time</output>
         </label>
@@ -335,7 +367,7 @@ header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; paddin
     </div>
   </div>
 
-  <aside id="panel" aria-live="polite"><div class="pad" id="panelInner"></div></aside>
+  <aside id="panel"><div class="pad" id="panelInner" aria-live="polite"></div></aside>
 </div>
 
 <script>
