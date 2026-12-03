@@ -1,4 +1,4 @@
-# Singapore condo rents by MRT station
+# 🇸🇬 Singapore Rent & MRT Map
 
 An interactive map of Singapore's MRT and LRT network that shows:
 
@@ -18,6 +18,8 @@ It is a single static `index.html` with no build step and no tracking. Shortlist
 ## Data and attribution
 
 Contains information from URA private residential rental contracts accessed on 3 December 2026 from URA, made available under the terms of the [Singapore Open Data Licence v1.0](https://data.gov.sg/open-data-licence). This project is not affiliated with or endorsed by URA.
+
+Rail line shapes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence (ODbL).
 
 Station locations from [sgraildata](https://github.com/cheeaun/sgraildata).
 
